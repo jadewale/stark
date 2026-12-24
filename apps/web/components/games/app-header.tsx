@@ -2,6 +2,7 @@
 
 import { LogOutIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
 import { StarkMark } from '@/components/brand/stark-mark';
 import { ThemeToggle } from '@/components/theme/theme-toggle';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -24,8 +25,9 @@ export function AppHeader() {
   const user = session?.user;
 
   async function handleSignOut() {
-    await signOut();
-    router.replace('/sign-in');
+    const { error } = await signOut();
+    if (error) toast.error('Could not sign out. Try again.');
+    else router.replace('/sign-in');
   }
 
   return (

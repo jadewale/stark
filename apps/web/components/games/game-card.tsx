@@ -21,7 +21,7 @@ type Props = {
 };
 
 const day = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
-const time = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 
 export function GameCard({ game, pending, busy, onJoin, onLeave }: Props) {
   const startsAt = new Date(game.startsAt);
@@ -71,7 +71,9 @@ export function GameCard({ game, pending, busy, onJoin, onLeave }: Props) {
         <CardFooter className="justify-between gap-3 border-t">
           <span className="inline-flex items-center gap-2 text-sm">
             <JerseySwatch color={myTeam.jerseyColor} />
-            You&apos;re on <span className="font-medium">{myTeam.name}</span>
+            <span>
+              You&apos;re on <span className="font-medium">{myTeam.name}</span>
+            </span>
           </span>
           <Button variant="outline" size="sm" onClick={onLeave} disabled={busy}>
             {pending?.kind === 'leave' && <Loader2Icon className="animate-spin" />}
