@@ -115,7 +115,7 @@ async function main() {
     [`E2E ${runId}`, startsAt, endsAt],
   ));
   const { rows: teamRows } = await pool.query(
-    `insert into teams (game_id, name, jersey_color) values ($1, 'Reds', '#d32f2f'), ($1, 'Blues', '#1565c0') returning id, name`,
+    `insert into teams (game_id, name, jersey_color) values ($1, 'Reds', 'red'), ($1, 'Blues', 'blue') returning id, name`,
     [gameId],
   );
   const red = teamRows.find((t) => t.name === 'Reds').id;
