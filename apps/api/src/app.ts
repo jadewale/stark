@@ -1,0 +1,46 @@
+import { INestApplication, Module, ValidationPipe } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { toNodeHandler } from 'better-auth/node';
+import express from 'express';
+import { serve } from 'inngest/express';
+import { AdminModule } from './admin/admin.module';
+import { auth } from './auth/auth';
+import { ADMIN_KEY_HEADER, AdminKeyGuard, SessionGuard } from './auth/guards';
+import { config } from './config';
+import { HealthController } from './health/health.controller';
+import { DrizzleHealthRepository, HEALTH_REPOSITORY } from './health/health.repository';
+import { inngest } from './inngest/client';
+import { functions } from './inngest/functions';
+
+@Module({
+  imports: [AdminModule],
+  controllers: [HealthController],
+  providers: [SessionGuard, AdminKeyGuard, { provide: HEALTH_REPOSITORY, useClass: DrizzleHealthRepository }],
+})
+export class AppModule {}
+
+/** The configured app, not yet listening. main.ts listens on it; e2e tests drive it with supertest. */
+export async function createApp(options: { logger?: false } = {}): Promise<INestApplication> {
+  // Body parsing is off so Better Auth can read raw requests; JSON is parsed below for everything else.
+  const app = await NestFactory.create(AppModule, { bodyParser: false, ...options });
+  const http = app.getHttpAdapter().getInstance() as express.Express;
+
+  http.all('/api/auth/*splat', toNodeHandler(auth));
+  // Inngest step payloads can be large.
+  http.use('/api/inngest', express.json({ limit: '10mb' }), serve({ client: inngest, functions }));
+  http.use(express.json());
+
+  app.setGlobalPrefix('api');
+  app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
+  app.enableCors({ origin: config.webUrl, credentials: true });
+
+  const doc = new DocumentBuilder()
+    .setTitle('Stark API')
+    .setDescription('Admin endpoints need the admin key: click Authorize and paste it into x-admin-key.')
+    .addApiKey({ type: 'apiKey', in: 'header', name: ADMIN_KEY_HEADER }, 'admin-key')
+    .addCookieAuth('better-auth.session_token', { type: 'apiKey', in: 'cookie' }, 'session')
+    .build();
+  SwaggerModule.setup('api/docs', app, () => SwaggerModule.createDocument(app, doc));
+  return app;
+}
