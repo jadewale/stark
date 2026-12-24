@@ -2,6 +2,13 @@
 
 These apply to every change, by people and by agents. `CLAUDE.md` points here.
 
+## Hard rules (always follow)
+1. **Every change goes through a pull request.** Never commit or push to `main`.
+2. **All SQL lives in a repository.** Only `*.repository.ts` files query the database. Services, controllers and Inngest functions depend on a repository *interface* injected by token, never on `db` or `drizzle-orm`. CI fails otherwise (`scripts/check-repository-pattern.sh`).
+3. **Every external provider sits behind an interface** (email, image storage, realtime, events), so it can be swapped without touching business code.
+4. **No secrets in the repo.** It is public. Real values live in gitignored `.env` files and Fly secrets.
+5. **Prove it works** against the running app before marking a PR ready, and list what you ran under "Checked".
+
 ## Workflow
 - **Every change goes through a pull request.** `main` is protected; never push to it.
 - Small, readable commits. PR description sections: **Why / What / Checked**. "Checked" lists what you ran against the real app, not only "it compiles".
