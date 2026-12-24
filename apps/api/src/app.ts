@@ -8,6 +8,7 @@ import { AdminModule } from './admin/admin.module';
 import { auth } from './auth/auth';
 import { ADMIN_KEY_HEADER, AdminKeyGuard, SessionGuard } from './auth/guards';
 import { config } from './config';
+import { GamesModule } from './games/games.module';
 import { HealthController } from './health/health.controller';
 import { DrizzleHealthRepository, HEALTH_REPOSITORY } from './health/health.repository';
 import { inngest } from './inngest/client';
@@ -18,7 +19,7 @@ import { VALIDATION_OPTIONS } from './validation';
 import { RealtimeModule } from './realtime/realtime.module';
 
 @Module({
-  imports: [AdminModule, RealtimeModule],
+  imports: [AdminModule, RealtimeModule, GamesModule],
   controllers: [HealthController, MetaController],
   providers: [SessionGuard, AdminKeyGuard, { provide: HEALTH_REPOSITORY, useClass: DrizzleHealthRepository }],
 })
