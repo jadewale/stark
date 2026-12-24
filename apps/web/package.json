@@ -5,7 +5,8 @@
     "dev": "next dev",
     "build": "next build",
     "typecheck": "tsc --noEmit",
-    "start": "next start"
+    "start": "next start",
+    "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.27",
@@ -35,6 +36,7 @@
     "@types/react-dom": "^19.3.0",
     "postcss": "^8.5.35",
     "tailwindcss": "^4.3.5",
-    "typescript": "^7.1.2"
+    "typescript": "^7.1.2",
+    "vitest": "5.1.2"
   }
 }
