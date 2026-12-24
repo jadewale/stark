@@ -1,0 +1,188 @@
+'use client';
+
+import { CalendarIcon, CheckCircle2Icon, ClockIcon, Loader2Icon, UsersIcon } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { GAME_FORMATS, type GameView, type TeamView } from '@/lib/contracts';
+import { cn } from '@/lib/utils';
+
+const dateFormatter = new Intl.DateTimeFormat(undefined, {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+});
+
+const timeFormatter = new Intl.DateTimeFormat(undefined, {
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
+function formatTimeSlot(startsAt: string, endsAt: string): { dateLabel: string; timeLabel: string } {
+  const start = new Date(startsAt);
+  const end = new Date(endsAt);
+
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+    return { dateLabel: startsAt, timeLabel: '' };
+  }
+
+  const startDate = dateFormatter.format(start);
+  const endDate = dateFormatter.format(end);
+  const startTime = timeFormatter.format(start);
+  const endTime = timeFormatter.format(end);
+
+  if (startDate === endDate) {
+    return { dateLabel: startDate, timeLabel: `${startTime} – ${endTime}` };
+  }
+  return { dateLabel: `${startDate} – ${endDate}`, timeLabel: `${startTime} – ${endTime}` };
+}
+
+export interface GameCardProps {
+  game: GameView;
+  pendingTeamId: string | null;
+  leaving: boolean;
+  onJoin: (game: GameView, team: TeamView) => void;
+  onLeave: (game: GameView) => void;
+}
+
+export function GameCard({ game, pendingTeamId, leaving, onJoin, onLeave }: GameCardProps) {
+  const formatLabel = GAME_FORMATS[game.format]?.label ?? game.format;
+  const { dateLabel, timeLabel } = formatTimeSlot(game.startsAt, game.endsAt);
+  const isAlreadyPlaying = game.myTeamId !== null;
+  const isAnyJoinPending = pendingTeamId !== null;
+
+  return (
+    <Card className="gap-5 border-border/90 py-5 shadow-sm transition-colors hover:border-border">
+      <CardHeader className="gap-2.5 px-5 sm:px-6">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <CardTitle className="text-lg tracking-tight">{game.name}</CardTitle>
+              {isAlreadyPlaying && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-primary/35 bg-primary/15 px-2.5 py-0.5 text-xs font-medium text-primary">
+                  <CheckCircle2Icon className="size-3" aria-hidden />
+                  You&apos;re in
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5">
+                <CalendarIcon className="size-3.5 shrink-0" aria-hidden />
+                {dateLabel}
+              </span>
+              {timeLabel && (
+                <span className="inline-flex items-center gap-1.5">
+                  <ClockIcon className="size-3.5 shrink-0" aria-hidden />
+                  <span className="tabular-nums">{timeLabel}</span>
+                </span>
+              )}
+            </div>
+          </div>
+
+          <span className="rounded-full border border-border bg-secondary px-2.5 py-0.5 text-xs font-medium text-secondary-foreground">
+            {formatLabel}
+          </span>
+        </div>
+      </CardHeader>
+
+      <CardContent className="px-5 sm:px-6">
+        <div className="grid gap-3 sm:grid-cols-2">
+          {game.teams.map((team) => {
+            const isMyTeam = game.myTeamId === team.id;
+            const isJoiningThisTeam = pendingTeamId === team.id;
+            const isFull = team.memberCount >= game.maxSquadSize;
+            const spotsLeft = Math.max(0, game.maxSquadSize - team.memberCount);
+            const fillPct = Math.min(100, Math.round((team.memberCount / Math.max(1, game.maxSquadSize)) * 100));
+
+            return (
+              <div
+                key={team.id}
+                className={cn(
+                  'flex flex-col justify-between gap-3.5 rounded-lg border p-4 transition-colors',
+                  isMyTeam
+                    ? 'border-primary/45 bg-primary/[0.06]'
+                    : 'border-border/80 bg-background/45',
+                )}
+              >
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        title={`${team.name} jersey colour (${team.jerseyColor})`}
+                        aria-label={`${team.name} jersey colour`}
+                        className="size-4 shrink-0 rounded-sm border border-foreground/20 shadow-xs"
+                        style={{ backgroundColor: team.jerseyColor }}
+                      />
+                      <span className="truncate font-medium text-foreground">{team.name}</span>
+                    </div>
+
+                    <span className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold tabular-nums text-foreground">
+                      <UsersIcon className="size-3.5 text-muted-foreground" aria-hidden />
+                      {team.memberCount} / {game.maxSquadSize}
+                    </span>
+                  </div>
+
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
+                    <div
+                      className="h-full rounded-full transition-all duration-300"
+                      style={{
+                        width: `${fillPct}%`,
+                        backgroundColor: team.jerseyColor,
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs text-muted-foreground">
+                    {isMyTeam
+                      ? 'Your squad'
+                      : isFull
+                        ? 'Squad full'
+                        : `${spotsLeft} ${spotsLeft === 1 ? 'spot' : 'spots'} left`}
+                  </span>
+
+                  {isMyTeam ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={leaving || isAnyJoinPending}
+                      aria-busy={leaving}
+                      onClick={() => onLeave(game)}
+                    >
+                      {leaving && <Loader2Icon className="animate-spin" aria-hidden />}
+                      {leaving ? 'Leaving…' : 'Leave'}
+                    </Button>
+                  ) : isJoiningThisTeam ? (
+                    <Button type="button" size="sm" disabled aria-busy="true">
+                      <Loader2Icon className="animate-spin" aria-hidden />
+                      Joining…
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={isFull ? 'secondary' : 'default'}
+                      disabled={isFull || isAlreadyPlaying || isAnyJoinPending || leaving}
+                      title={
+                        isFull
+                          ? 'This team is full'
+                          : isAlreadyPlaying
+                            ? 'Leave your current team in this game first'
+                            : undefined
+                      }
+                      onClick={() => onJoin(game, team)}
+                    >
+                      {isFull ? 'Full' : 'Join'}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
