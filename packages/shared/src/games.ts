@@ -27,5 +27,12 @@ export type JerseyColor = keyof typeof JERSEY_COLORS;
 
 export const JERSEY_COLOR_KEYS = Object.keys(JERSEY_COLORS) as JerseyColor[];
 
+/** One item returned by `GET /api/meta/jersey-colors`. */
+export type JerseyColorOption = {
+  key: JerseyColor;
+  label: string;
+  hex: string;
+};
+
 /** One team per colour. */
 export const MAX_TEAMS_PER_GAME = JERSEY_COLOR_KEYS.length;

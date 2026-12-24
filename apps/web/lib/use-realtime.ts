@@ -4,8 +4,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { toast } from 'sonner';
+import { SOCKET_EVENTS, type SocketPayloads } from '@stark/shared';
 import { gamesApi } from './api';
-import { SOCKET_EVENTS, type SocketPayloads } from './contracts';
 import { createMockRealtimeTransport, isMockApiEnabled } from './mock-api';
 import { queryKeys } from './queries';
 

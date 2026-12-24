@@ -1,4 +1,4 @@
-import type { GameView, JoinRequestAccepted, RealtimeTokenResponse } from '@/lib/contracts';
+import type { GameView, JoinRequestAccepted, RealtimeTokenResponse } from '@stark/shared';
 import { apiClient, type ApiClient } from './client';
 
 export type JoinTeamResult = JoinRequestAccepted | undefined;

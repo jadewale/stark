@@ -1,10 +1,12 @@
 'use client';
 
+import { GAME_FORMATS, JERSEY_COLORS, type GameView, type TeamView } from '@stark/shared';
 import { CalendarIcon, CheckCircle2Icon, ClockIcon, Loader2Icon, UsersIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { GAME_FORMATS, resolveJerseyColor, type GameView, type TeamView } from '@/lib/contracts';
+import { resolveJerseyColor, type JerseyColorPalette } from '@/lib/contracts';
 import { cn } from '@/lib/utils';
+import { isWhiteJerseyHex, JerseySwatch } from './jersey-swatch';
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
   weekday: 'short',
@@ -41,11 +43,19 @@ export interface GameCardProps {
   game: GameView;
   pendingTeamId: string | null;
   leaving: boolean;
+  jerseyPalette?: JerseyColorPalette;
   onJoin: (game: GameView, team: TeamView) => void;
   onLeave: (game: GameView) => void;
 }
 
-export function GameCard({ game, pendingTeamId, leaving, onJoin, onLeave }: GameCardProps) {
+export function GameCard({
+  game,
+  pendingTeamId,
+  leaving,
+  jerseyPalette = JERSEY_COLORS,
+  onJoin,
+  onLeave,
+}: GameCardProps) {
   const formatLabel = GAME_FORMATS[game.format]?.label ?? game.format;
   const { dateLabel, timeLabel } = formatTimeSlot(game.startsAt, game.endsAt);
   const isAlreadyPlaying = game.myTeamId !== null;
@@ -93,7 +103,8 @@ export function GameCard({ game, pendingTeamId, leaving, onJoin, onLeave }: Game
             const isFull = team.memberCount >= game.maxSquadSize;
             const spotsLeft = Math.max(0, game.maxSquadSize - team.memberCount);
             const fillPct = Math.min(100, Math.round((team.memberCount / Math.max(1, game.maxSquadSize)) * 100));
-            const jersey = resolveJerseyColor(team.jerseyColor);
+            const jersey = resolveJerseyColor(team.jerseyColor, jerseyPalette);
+            const isWhite = isWhiteJerseyHex(jersey.hex);
 
             return (
               <div
@@ -108,11 +119,10 @@ export function GameCard({ game, pendingTeamId, leaving, onJoin, onLeave }: Game
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <span
-                        title={`${team.name} (${jersey.label} jersey)`}
-                        aria-label={`${team.name} ${jersey.label} jersey`}
-                        className="size-4 shrink-0 rounded-sm border border-foreground/20 shadow-xs"
-                        style={{ backgroundColor: jersey.hex }}
+                      <JerseySwatch
+                        jerseyColor={team.jerseyColor}
+                        teamName={team.name}
+                        palette={jerseyPalette}
                       />
                       <span className="truncate font-medium text-foreground">{team.name}</span>
                     </div>
@@ -125,7 +135,10 @@ export function GameCard({ game, pendingTeamId, leaving, onJoin, onLeave }: Game
 
                   <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
                     <div
-                      className="h-full rounded-full transition-all duration-300"
+                      className={cn(
+                        'h-full rounded-full transition-all duration-300',
+                        isWhite && 'ring-1 ring-inset ring-zinc-400/80 dark:ring-zinc-500/80',
+                      )}
                       style={{
                         width: `${fillPct}%`,
                         backgroundColor: jersey.hex,
