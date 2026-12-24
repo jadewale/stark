@@ -85,6 +85,13 @@ describe('DrizzlePlayerGamesRepository', () => {
       expect(await memberCount(teams[1].id)).toBe(0);
     });
 
+    it('reports joined again for the team the user is already on, without a second row', async () => {
+      const { user: me, game, teams } = await gameWithTeams();
+      await repo.join(me.id, game.id, teams[0].id);
+      await expect(repo.join(me.id, game.id, teams[0].id)).resolves.toBe('joined');
+      expect(await memberCount(teams[0].id)).toBe(1);
+    });
+
     it('refuses a full team', async () => {
       const { user: me, game, teams } = await gameWithTeams({ maxSquadSize: 5 });
       await fill(game.id, teams[0].id, 5);
