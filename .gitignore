@@ -1,0 +1,15 @@
+# dependencies and build output
+node_modules/
+dist/
+.next/
+.turbo/
+coverage/
+
+# secrets: never commit env files (only *.example)
+.env
+.env.*
+!.env.example
+
+# logs and OS files
+*.log
+.DS_Store
