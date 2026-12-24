@@ -4,7 +4,7 @@ import { GAME_FORMATS, type GameFormat, type GameView, type TeamView } from '@st
 export class TeamViewDto implements TeamView {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ example: 'Reds' }) name!: string;
-  @ApiProperty({ example: '#d32f2f' }) jerseyColor!: string;
+  @ApiProperty({ example: 'red', description: 'As stored on the team; a JERSEY_COLORS key' }) jerseyColor!: string;
   @ApiProperty({ example: 4 }) memberCount!: number;
 }
 
