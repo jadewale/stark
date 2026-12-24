@@ -17,10 +17,15 @@ url="https://$name.fly.dev"
 # For the api, fly.toml's release_command runs migrations first; if they fail, the deploy aborts.
 flyctl deploy . --config "apps/$app/fly.toml" --dockerfile "apps/$app/Dockerfile" --ha=false --remote-only
 
+# Retries (about a minute) cover a machine waking from auto-stop and Inngest's
+# 400 "another sync is already in progress" when someone else syncs at the same time.
+retry=(--retry 10 --retry-all-errors --retry-delay 6)
+
 # Tell Inngest Cloud about the new build's functions.
 if [ "$app" = api ]; then
-  curl -fsS --retry 5 --retry-all-errors --retry-delay 3 -X PUT "$url/api/inngest" && echo
+  curl -fsS "${retry[@]}" -X PUT "$url/api/inngest"
+  echo
 fi
 
-# Retries cover the web machine waking from auto-stop.
-curl -fsS --retry 5 --retry-all-errors --retry-delay 3 "$url/api/health" && echo
+curl -fsS "${retry[@]}" "$url/api/health"
+echo
