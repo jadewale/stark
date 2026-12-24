@@ -45,6 +45,7 @@ Vitest everywhere. API tests live in `apps/api/test/`, outside `src/`, so they n
 | Unit | `pnpm test` (all packages) or `pnpm --filter api test:unit` | nothing | services, guards, pure logic, with fakes from `test/helpers/` |
 | Integration | `pnpm test:integration` | `stark_test` | `*.repository.ts` and database rules |
 | E2E | `pnpm test:e2e` | `stark_test` | endpoints over HTTP via `createTestApp()` and supertest |
+| Web | `pnpm --filter web test` (also in `pnpm test`) | nothing | components with Testing Library in jsdom, in `apps/web/test/` |
 
 - **Test database.** Integration and e2e read `apps/api/.env.test` (gitignored; ask for a copy, never commit it), or a `DATABASE_URL` you export, which wins. CI uses the `TEST_DATABASE_URL` secret and runs `node apps/api/dist/migrate.js` first.
 - **The `_test` guard.** `test/setup/test-db-env.ts` refuses to run unless the database name ends in `_test`, so tests can never write to the shared `stark` database.
