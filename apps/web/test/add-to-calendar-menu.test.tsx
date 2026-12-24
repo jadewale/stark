@@ -16,8 +16,8 @@ function sampleGame(overrides: Partial<GameView> = {}): GameView {
     endsAt: '2026-12-25T20:00:00.000Z',
     myTeamId: 'team-crimson',
     teams: [
-      { id: 'team-gold', name: 'Gold Rovers', jerseyColor: 'yellow', memberCount: 5 },
-      { id: 'team-crimson', name: 'Crimson Athletic', jerseyColor: 'red', memberCount: 4 },
+      { id: 'team-gold', name: 'Gold Rovers', jerseyColor: 'yellow', memberCount: 5, members: [] },
+      { id: 'team-crimson', name: 'Crimson Athletic', jerseyColor: 'red', memberCount: 4, members: [] },
     ],
     ...overrides,
   };

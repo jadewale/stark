@@ -10,6 +10,7 @@ import { provideJoinRequestDeps } from './process-join-request';
 @Module({
   imports: [RealtimeModule],
   controllers: [GamesController],
+  exports: [GamesService],
   providers: [
     GamesService,
     SessionGuard,

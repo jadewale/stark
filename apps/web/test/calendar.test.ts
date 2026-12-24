@@ -27,8 +27,8 @@ function sampleGame(overrides: Partial<GameView> = {}): GameView {
     endsAt: '2026-12-25T20:00:00.000Z',
     myTeamId: 'team-crimson',
     teams: [
-      { id: 'team-gold', name: 'Gold Rovers', jerseyColor: 'yellow', memberCount: 5 },
-      { id: 'team-crimson', name: 'Crimson Athletic', jerseyColor: 'red', memberCount: 4 },
+      { id: 'team-gold', name: 'Gold Rovers', jerseyColor: 'yellow', memberCount: 5, members: [] },
+      { id: 'team-crimson', name: 'Crimson Athletic', jerseyColor: 'red', memberCount: 4, members: [] },
     ],
     ...overrides,
   };
@@ -94,7 +94,7 @@ describe('buildIcsCalendar', () => {
     expect(escapeIcsText('a\\b;c,d\ne')).toBe('a\\\\b\\;c\\,d\\ne');
     expect(calendarDescription(sampleGame({
       teams: [
-        { id: 'team-crimson', name: 'Reds; FC, United', jerseyColor: 'red', memberCount: 3 },
+        { id: 'team-crimson', name: 'Reds; FC, United', jerseyColor: 'red', memberCount: 3, members: [] },
       ],
     }), GAMES_URL)).toBe('Team: Reds; FC, United\nJersey: Red\nhttps://stark.example/games');
 
@@ -102,7 +102,7 @@ describe('buildIcsCalendar', () => {
       game: sampleGame({
         name: 'Clash; rain, shine\\night',
         teams: [
-          { id: 'team-crimson', name: 'Reds; FC, United', jerseyColor: 'red', memberCount: 3 },
+          { id: 'team-crimson', name: 'Reds; FC, United', jerseyColor: 'red', memberCount: 3, members: [] },
         ],
       }),
       gamesUrl: GAMES_URL,
