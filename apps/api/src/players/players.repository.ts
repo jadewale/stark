@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { and, count, desc, eq, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { AttributeKey, StarRating } from '@stark/shared';
 import { db, schema } from '../db';
 
@@ -15,6 +15,7 @@ export type AttributeStats = {
   count: number;
   mine: { id: string; stars: StarRating; note: string | null } | null;
 };
+export type SubjectAttributeAverage = { subjectId: string; attributeKey: string; average: number; count: number };
 export type RatingRow = {
   id: string;
   raterId: string;
@@ -31,6 +32,8 @@ export interface PlayersRepository {
   findPlayer(id: string): Promise<Player | undefined>;
   /** One row per attribute someone has rated on `subjectId`. Attributes nobody rated are absent. */
   attributeStats(subjectId: string, viewerId: string): Promise<AttributeStats[]>;
+  /** Attribute averages per subject, for many players at once. Subjects with no ratings are absent. */
+  attributeAverages(subjectIds: string[]): Promise<SubjectAttributeAverage[]>;
   /** Every rating of one attribute on `subjectId`, most recently updated first. */
   listRatings(subjectId: string, attributeKey: AttributeKey): Promise<RatingRow[]>;
   /** Creates or replaces the rater's rating of this attribute. */
@@ -70,6 +73,20 @@ export class DrizzlePlayersRepository implements PlayersRepository {
     ]);
     const mineByKey = new Map(mine.map(({ attributeKey, ...r }) => [attributeKey, { ...r, stars: r.stars as StarRating }]));
     return stats.map((s) => ({ ...s, mine: mineByKey.get(s.attributeKey) ?? null }));
+  }
+
+  async attributeAverages(subjectIds: string[]) {
+    if (!subjectIds.length) return [];
+    return db
+      .select({
+        subjectId: playerRatings.subjectId,
+        attributeKey: playerRatings.attributeKey,
+        average: sql<number>`avg(${playerRatings.stars})::float8`,
+        count: count(),
+      })
+      .from(playerRatings)
+      .where(inArray(playerRatings.subjectId, subjectIds))
+      .groupBy(playerRatings.subjectId, playerRatings.attributeKey);
   }
 
   async listRatings(subjectId: string, attributeKey: AttributeKey) {

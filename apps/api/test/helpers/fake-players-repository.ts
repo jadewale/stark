@@ -35,6 +35,20 @@ export class FakePlayersRepository implements PlayersRepository {
     });
   }
 
+  async attributeAverages(subjectIds: string[]) {
+    const groups = new Map<string, StoredRating[]>();
+    for (const r of this.ratings.filter((r) => subjectIds.includes(r.subjectId))) {
+      const key = `${r.subjectId} ${r.attributeKey}`;
+      groups.set(key, [...(groups.get(key) ?? []), r]);
+    }
+    return [...groups.values()].map((rs) => ({
+      subjectId: rs[0].subjectId,
+      attributeKey: rs[0].attributeKey,
+      average: rs.reduce((sum, r) => sum + r.stars, 0) / rs.length,
+      count: rs.length,
+    }));
+  }
+
   async listRatings(subjectId: string, attributeKey: AttributeKey) {
     return this.ratings
       .filter((r) => r.subjectId === subjectId && r.attributeKey === attributeKey)

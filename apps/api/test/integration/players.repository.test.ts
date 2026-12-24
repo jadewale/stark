@@ -45,6 +45,27 @@ describe('DrizzlePlayersRepository', () => {
     expect(asBo.find((s) => s.attributeKey === 'defending.tackling')!.mine).toBeNull();
   });
 
+  it('averages many players at once, per subject and attribute, leaving out unrated players', async () => {
+    const [sam, ada, bo, unrated] = [await player(), await player(), await player(), await player()];
+    await repo.upsertRating({ raterId: sam.id, subjectId: sam.id, attributeKey: 'pace.acceleration', stars: 5, note: null });
+    await repo.upsertRating({ raterId: ada.id, subjectId: sam.id, attributeKey: 'pace.acceleration', stars: 2, note: null });
+    await repo.upsertRating({ raterId: sam.id, subjectId: ada.id, attributeKey: 'pace.acceleration', stars: 4, note: null });
+    await repo.upsertRating({ raterId: sam.id, subjectId: ada.id, attributeKey: 'defending.tackling', stars: 1, note: null });
+    // Bo is rated but not asked for.
+    await repo.upsertRating({ raterId: sam.id, subjectId: bo.id, attributeKey: 'pace.acceleration', stars: 3, note: null });
+
+    const rows = await repo.attributeAverages([sam.id, ada.id, unrated.id]);
+    const sorted = rows.map((r) => [r.subjectId, r.attributeKey, r.average, r.count]).sort((a, b) => String(a).localeCompare(String(b)));
+    expect(sorted).toEqual(
+      [
+        [sam.id, 'pace.acceleration', 3.5, 2],
+        [ada.id, 'pace.acceleration', 4, 1],
+        [ada.id, 'defending.tackling', 1, 1],
+      ].sort((a, b) => String(a).localeCompare(String(b))),
+    );
+    expect(await repo.attributeAverages([])).toEqual([]);
+  });
+
   it('upserts: a second rating of the same attribute replaces the first', async () => {
     const [sam, ada] = [await player(), await player()];
     await repo.upsertRating({ raterId: ada.id, subjectId: sam.id, attributeKey: 'pace.acceleration', stars: 1, note: 'first' });
