@@ -3,3 +3,4 @@ export * from './auth';
 export * from './games';
 export * from './teams';
 export * from './team-members';
+export * from './player-ratings';

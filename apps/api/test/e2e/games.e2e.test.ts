@@ -60,6 +60,7 @@ describe('player games endpoints', () => {
       ['Blues', 0],
       ['Reds', 1],
     ]);
+    expect(listed.teams[1].members).toEqual([{ id: user.id, name: user.name, image: user.image }]);
   });
 
   it('answers 202 for a join and queues it for process-join-request', async () => {

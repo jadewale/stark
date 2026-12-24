@@ -57,11 +57,27 @@ describe('DrizzlePlayerGamesRepository', () => {
         startsAt: game.startsAt.toISOString(),
         endsAt: game.endsAt.toISOString(),
         teams: [
-          { id: blues.id, name: 'Blues', jerseyColor: 'blue', memberCount: 2 },
-          { id: reds.id, name: 'Reds', jerseyColor: 'red', memberCount: 1 },
+          { id: blues.id, name: 'Blues', jerseyColor: 'blue', memberCount: 2, members: [expect.any(Object), expect.any(Object)] },
+          { id: reds.id, name: 'Reds', jerseyColor: 'red', memberCount: 1, members: [{ id: me.id, name: me.name, image: null }] },
         ],
         myTeamId: reds.id,
       });
+    });
+
+    it("lists each team's members with their pictures, in the order they joined", async () => {
+      const { user: me, game, teams } = await gameWithTeams();
+      const [reds] = teams;
+      const first = await insertUser(db, { name: 'First', image: 'https://example.test/first.png' });
+      const second = await insertUser(db, { name: 'Second' });
+      created.users.push(first.id, second.id);
+      await insertMember(db, { gameId: game.id, teamId: reds.id, userId: first.id });
+      await insertMember(db, { gameId: game.id, teamId: reds.id, userId: second.id });
+
+      const view = (await repo.listUpcoming(me.id)).find((g) => g.id === game.id)!;
+      expect(view.teams.find((t) => t.id === reds.id)!.members).toEqual([
+        { id: first.id, name: 'First', image: 'https://example.test/first.png' },
+        { id: second.id, name: 'Second', image: null },
+      ]);
     });
 
     it('leaves out games that have started', async () => {

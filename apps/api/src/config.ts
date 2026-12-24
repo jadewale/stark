@@ -17,6 +17,13 @@ export const config = {
   adminApiKey: req('ADMIN_API_KEY'),
   google: { clientId: req('GOOGLE_CLIENT_ID'), clientSecret: req('GOOGLE_CLIENT_SECRET') },
   resend: { apiKey: req('RESEND_API_KEY'), from: process.env.EMAIL_FROM ?? 'Stark <onboarding@resend.dev>' },
+  /** Avatars upload straight from the browser into `${folder}/avatars`. */
+  cloudinary: {
+    cloudName: req('CLOUDINARY_CLOUD_NAME'),
+    apiKey: req('CLOUDINARY_API_KEY'),
+    apiSecret: req('CLOUDINARY_API_SECRET'),
+    folder: req('CLOUDINARY_FOLDER'),
+  },
 };
 
 if (missing.length) {

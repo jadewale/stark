@@ -27,6 +27,7 @@ function makeGameWithAllPaletteTeams(): GameView {
       name: `Team ${JERSEY_COLORS[key].label}`,
       jerseyColor: key,
       memberCount: 2,
+      members: [],
     })),
   };
 }
