@@ -2,6 +2,10 @@
 app = "stark-test-api"
 primary_region = "lhr"
 
+[deploy]
+  # Applies drizzle migrations (direct Neon URL) before new machines start.
+  release_command = "node dist/migrate.js"
+
 [http_service]
   internal_port = 3001
   force_https = true

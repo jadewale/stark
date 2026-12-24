@@ -1,6 +1,17 @@
 import 'reflect-metadata';
-import { Controller, Get, Module } from '@nestjs/common';
+import { config } from './config';
+import { Controller, Get, Module, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { toNodeHandler } from 'better-auth/node';
+import express from 'express';
+import { serve } from 'inngest/express';
+import { sql } from 'drizzle-orm';
+import { auth } from './auth/auth';
+import { ADMIN_KEY_HEADER, AdminKeyGuard, SessionGuard } from './auth/guards';
+import { db } from './db';
+import { inngest } from './inngest/client';
+import { functions } from './inngest/functions';
 
 @Controller()
 class HealthController {
@@ -8,17 +19,46 @@ class HealthController {
   health() {
     return { ok: true, machine: process.env.FLY_MACHINE_ID ?? 'local', region: process.env.FLY_REGION ?? 'local' };
   }
+
+  // Separate from /health so a database blip doesn't make Fly restart the machine.
+  @Get('health/db')
+  async dbHealth() {
+    const started = Date.now();
+    await db.execute(sql`select 1`);
+    return { ok: true, ms: Date.now() - started };
+  }
 }
 
-@Module({ controllers: [HealthController] })
+@Module({
+  controllers: [HealthController],
+  providers: [SessionGuard, AdminKeyGuard],
+})
 class AppModule {}
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  // Body parsing is off so Better Auth can read raw requests; JSON is parsed below for everything else.
+  const app = await NestFactory.create(AppModule, { bodyParser: false });
+  const http = app.getHttpAdapter().getInstance() as express.Express;
+
+  http.all('/api/auth/*splat', toNodeHandler(auth));
+  // Inngest step payloads can be large.
+  http.use('/api/inngest', express.json({ limit: '10mb' }), serve({ client: inngest, functions }));
+  http.use(express.json());
+
   app.setGlobalPrefix('api');
+  app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
+  app.enableCors({ origin: config.webUrl, credentials: true });
+
+  const doc = new DocumentBuilder()
+    .setTitle('Stark API')
+    .setDescription('Admin endpoints need the admin key: click Authorize and paste it into x-admin-key.')
+    .addApiKey({ type: 'apiKey', in: 'header', name: ADMIN_KEY_HEADER }, 'admin-key')
+    .addCookieAuth('better-auth.session_token', { type: 'apiKey', in: 'cookie' }, 'session')
+    .build();
+  SwaggerModule.setup('api/docs', app, () => SwaggerModule.createDocument(app, doc));
+
   app.enableShutdownHooks();
-  const port = Number(process.env.PORT ?? 3001);
-  await app.listen(port, '0.0.0.0');
-  console.log(`api listening on ${port}`);
+  await app.listen(config.port, '0.0.0.0');
+  console.log(`api listening on ${config.port}`);
 }
 bootstrap();
