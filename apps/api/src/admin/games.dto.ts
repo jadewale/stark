@@ -129,9 +129,10 @@ export class UpdateGameDto {
 // ---- Responses ----
 
 export class MemberDto {
-  @ApiProperty() userId!: string;
+  @ApiProperty({ format: 'uuid', description: 'The membership id.' }) id!: string;
+  @ApiProperty({ format: 'uuid' }) userId!: string;
   @ApiProperty({ example: 'Ada Okafor' }) name!: string;
-  @ApiProperty() joinedAt!: Date;
+  @ApiProperty({ description: 'When they joined the team.' }) joinedAt!: Date;
 }
 
 export class TeamSummaryDto {

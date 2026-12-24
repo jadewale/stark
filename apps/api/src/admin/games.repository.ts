@@ -13,7 +13,8 @@ export type GameChanges = Partial<Pick<Game, 'name' | 'maxSquadSize' | 'startsAt
 
 export type TeamWithCount = Team & { memberCount: number };
 export type GameWithTeamCounts = Game & { teams: TeamWithCount[] };
-export type Member = { userId: string; name: string; joinedAt: Date };
+/** joinedAt is the membership's created_at. */
+export type Member = { id: string; userId: string; name: string; joinedAt: Date };
 export type GameWithMembers = Game & { teams: (Team & { members: Member[] })[] };
 /** The game as locked for an update, with its fullest team so squad-size cuts can be checked. */
 export type LockedGame = Game & { fullestTeam?: { name: string; members: number } };
@@ -63,7 +64,7 @@ export class DrizzleGamesRepository implements GamesRepository {
     if (!rows.length) return [];
 
     const teamRows = await db
-      .select({ team: teams, memberCount: count(teamMembers.userId) })
+      .select({ team: teams, memberCount: count(teamMembers.id) })
       .from(teams)
       .leftJoin(teamMembers, eq(teamMembers.teamId, teams.id))
       .where(inArray(teams.gameId, rows.map((g) => g.id)))
@@ -83,11 +84,17 @@ export class DrizzleGamesRepository implements GamesRepository {
     const [teamRows, memberRows] = await Promise.all([
       db.select().from(teams).where(eq(teams.gameId, id)).orderBy(...teamOrder),
       db
-        .select({ teamId: teamMembers.teamId, userId: teamMembers.userId, name: user.name, joinedAt: teamMembers.joinedAt })
+        .select({
+          teamId: teamMembers.teamId,
+          id: teamMembers.id,
+          userId: teamMembers.userId,
+          name: user.name,
+          joinedAt: teamMembers.createdAt,
+        })
         .from(teamMembers)
         .innerJoin(user, eq(user.id, teamMembers.userId))
         .where(eq(teamMembers.gameId, id))
-        .orderBy(asc(teamMembers.joinedAt)),
+        .orderBy(asc(teamMembers.createdAt)),
     ]);
 
     return {
@@ -105,12 +112,12 @@ export class DrizzleGamesRepository implements GamesRepository {
       if (!game) return false;
 
       const [fullestTeam] = await tx
-        .select({ name: teams.name, members: count(teamMembers.userId) })
+        .select({ name: teams.name, members: count(teamMembers.id) })
         .from(teams)
         .innerJoin(teamMembers, eq(teamMembers.teamId, teams.id))
         .where(eq(teams.gameId, id))
         .groupBy(teams.id)
-        .orderBy(desc(count(teamMembers.userId)))
+        .orderBy(desc(count(teamMembers.id)))
         .limit(1);
 
       const changes = decide({ ...game, fullestTeam });
