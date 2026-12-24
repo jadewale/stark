@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { GameView } from '@stark/shared';
 import { and, asc, count, eq, gt, sql } from 'drizzle-orm';
+import { pgError } from '../admin/db-errors';
 import { db } from '../db';
 import { games, teamMembers, teams } from '../db/schema';
 
@@ -18,7 +19,6 @@ export interface PlayerGamesRepository {
 
 export const PLAYER_GAMES_REPOSITORY = Symbol('PlayerGamesRepository');
 
-const UNIQUE_VIOLATION = '23505';
 const ONE_TEAM_PER_GAME = 'team_members_game_user';
 
 @Injectable()
@@ -78,7 +78,8 @@ export class DrizzlePlayerGamesRepository implements PlayerGamesRepository {
         return 'joined';
       });
     } catch (err) {
-      if (isUniqueViolation(err, ONE_TEAM_PER_GAME)) return 'already_on_team';
+      const pg = pgError(err);
+      if (pg?.code === '23505' && pg.constraint === ONE_TEAM_PER_GAME) return 'already_on_team';
       throw err;
     }
   }
@@ -88,9 +89,3 @@ export class DrizzlePlayerGamesRepository implements PlayerGamesRepository {
   }
 }
 
-// Drizzle wraps driver errors in DrizzleQueryError; the pg error is its cause.
-function isUniqueViolation(err: unknown, constraint: string): boolean {
-  const e = err as { cause?: { code?: string; constraint?: string } } & { code?: string; constraint?: string };
-  const pgErr = e?.code ? e : e?.cause;
-  return pgErr?.code === UNIQUE_VIOLATION && pgErr.constraint === constraint;
-}
