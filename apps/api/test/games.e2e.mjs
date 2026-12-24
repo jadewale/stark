@@ -8,7 +8,7 @@ import pg from 'pg';
 
 const api = process.argv[2] ?? 'http://localhost:3001';
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 4 });
-const runId = randomBytes(4).toString('hex');
+const runId = randomBytes(4).toString('hex'); // tags this run's rows (user names, game name)
 const userIds = [];
 let gameId;
 
@@ -26,9 +26,9 @@ async function signedCookie(token) {
 }
 
 async function createUser(label, { withSession = true } = {}) {
-  const id = `e2e-${runId}-${label}`;
+  const id = randomUUID();
   userIds.push(id);
-  await pool.query('insert into "user" (id, name, email) values ($1, $2, $3)', [id, `E2E ${label}`, `${id}@example.test`]);
+  await pool.query('insert into "user" (id, name, email) values ($1, $2, $3)', [id, `E2E ${runId} ${label}`, `e2e-${runId}-${label}@example.test`]);
   if (!withSession) return { id };
   const token = randomBytes(24).toString('hex');
   await pool.query(

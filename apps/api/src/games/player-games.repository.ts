@@ -19,6 +19,7 @@ export interface PlayerGamesRepository {
 export const PLAYER_GAMES_REPOSITORY = Symbol('PlayerGamesRepository');
 
 const UNIQUE_VIOLATION = '23505';
+const ONE_TEAM_PER_GAME = 'team_members_game_user';
 
 @Injectable()
 export class DrizzlePlayerGamesRepository implements PlayerGamesRepository {
@@ -77,7 +78,7 @@ export class DrizzlePlayerGamesRepository implements PlayerGamesRepository {
         return 'joined';
       });
     } catch (err) {
-      if (pgCode(err) === UNIQUE_VIOLATION) return 'already_on_team';
+      if (isUniqueViolation(err, ONE_TEAM_PER_GAME)) return 'already_on_team';
       throw err;
     }
   }
@@ -88,7 +89,8 @@ export class DrizzlePlayerGamesRepository implements PlayerGamesRepository {
 }
 
 // Drizzle wraps driver errors in DrizzleQueryError; the pg error is its cause.
-function pgCode(err: unknown): string | undefined {
-  const e = err as { code?: string; cause?: { code?: string } };
-  return e?.code ?? e?.cause?.code;
+function isUniqueViolation(err: unknown, constraint: string): boolean {
+  const e = err as { cause?: { code?: string; constraint?: string } } & { code?: string; constraint?: string };
+  const pgErr = e?.code ? e : e?.cause;
+  return pgErr?.code === UNIQUE_VIOLATION && pgErr.constraint === constraint;
 }
