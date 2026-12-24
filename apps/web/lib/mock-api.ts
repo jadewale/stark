@@ -89,8 +89,8 @@ function createInitialGames(): GameView[] {
       maxSquadSize: 5,
       ...slot(1, 19, 1),
       teams: [
-        { id: 'team-emerald', name: 'Emerald XI', jerseyColor: 'green', memberCount: 3 },
-        { id: 'team-cobalt', name: 'Cobalt FC', jerseyColor: 'blue', memberCount: 4 },
+        { id: 'team-emerald', name: 'Emerald XI', jerseyColor: 'green', memberCount: 3, members: [] },
+        { id: 'team-cobalt', name: 'Cobalt FC', jerseyColor: 'blue', memberCount: 4, members: [] },
       ],
       myTeamId: null,
     },
@@ -101,8 +101,8 @@ function createInitialGames(): GameView[] {
       maxSquadSize: 5,
       ...slot(2, 20, 1),
       teams: [
-        { id: 'team-gold', name: 'Gold Rovers', jerseyColor: 'yellow', memberCount: 5 },
-        { id: 'team-crimson', name: 'Crimson Athletic', jerseyColor: 'red', memberCount: 4 },
+        { id: 'team-gold', name: 'Gold Rovers', jerseyColor: 'yellow', memberCount: 5, members: [] },
+        { id: 'team-crimson', name: 'Crimson Athletic', jerseyColor: 'red', memberCount: 4, members: [] },
       ],
       myTeamId: 'team-crimson',
     },
@@ -113,8 +113,8 @@ function createInitialGames(): GameView[] {
       maxSquadSize: 11,
       ...slot(4, 10, 2),
       teams: [
-        { id: 'team-ivory', name: 'Northside Ivory', jerseyColor: 'white', memberCount: 9 },
-        { id: 'team-obsidian', name: 'Harbour Black', jerseyColor: 'black', memberCount: 8 },
+        { id: 'team-ivory', name: 'Northside Ivory', jerseyColor: 'white', memberCount: 9, members: [] },
+        { id: 'team-obsidian', name: 'Harbour Black', jerseyColor: 'black', memberCount: 8, members: [] },
       ],
       myTeamId: null,
     },

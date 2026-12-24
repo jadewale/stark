@@ -1,15 +1,15 @@
 import { Injectable } from '@nestjs/common';
-import type { GameView } from '@stark/shared';
+import type { GameView, TeamMemberView } from '@stark/shared';
 import { and, asc, count, eq, gt, sql } from 'drizzle-orm';
 import { pgError } from '../admin/db-errors';
 import { db } from '../db';
-import { games, teamMembers, teams } from '../db/schema';
+import { games, teamMembers, teams, user } from '../db/schema';
 
 export type JoinOutcome = 'joined' | 'team_not_found' | 'game_started' | 'team_full' | 'already_on_team';
 
 /** What a signed-in player can read and change about games. */
 export interface PlayerGamesRepository {
-  /** Games that haven't started, soonest first, with team fill and the user's team. */
+  /** Games that haven't started, soonest first, with each team's members and the user's team. */
   listUpcoming(userId: string): Promise<GameView[]>;
   /**
    * Adds the user to the team unless it's full, started, or they're already on another team in this game.
@@ -27,18 +27,28 @@ const ONE_TEAM_PER_GAME = 'team_members_game_user';
 @Injectable()
 export class DrizzlePlayerGamesRepository implements PlayerGamesRepository {
   async listUpcoming(userId: string): Promise<GameView[]> {
-    const [rows, mine] = await Promise.all([
+    const upcoming = gt(games.startsAt, sql`now()`);
+    const [rows, mine, members] = await Promise.all([
       db
         .select({ game: games, team: teams, memberCount: count(teamMembers.userId) })
         .from(games)
         .leftJoin(teams, eq(teams.gameId, games.id))
         .leftJoin(teamMembers, eq(teamMembers.teamId, teams.id))
-        .where(gt(games.startsAt, sql`now()`))
+        .where(upcoming)
         .groupBy(games.id, teams.id)
         .orderBy(asc(games.startsAt), asc(teams.name)),
       db.select({ gameId: teamMembers.gameId, teamId: teamMembers.teamId }).from(teamMembers).where(eq(teamMembers.userId, userId)),
+      db
+        .select({ teamId: teamMembers.teamId, id: user.id, name: user.name, image: user.image })
+        .from(teamMembers)
+        .innerJoin(user, eq(user.id, teamMembers.userId))
+        .innerJoin(games, eq(games.id, teamMembers.gameId))
+        .where(upcoming)
+        .orderBy(asc(teamMembers.createdAt), asc(teamMembers.id)),
     ]);
     const myTeam = new Map(mine.map((m) => [m.gameId, m.teamId]));
+    const membersByTeam = new Map<string, TeamMemberView[]>();
+    for (const { teamId, ...member } of members) membersByTeam.set(teamId, [...(membersByTeam.get(teamId) ?? []), member]);
 
     const byId = new Map<string, GameView>();
     for (const { game, team, memberCount } of rows) {
@@ -56,7 +66,9 @@ export class DrizzlePlayerGamesRepository implements PlayerGamesRepository {
         };
         byId.set(game.id, view);
       }
-      if (team) view.teams.push({ id: team.id, name: team.name, jerseyColor: team.jerseyColor, memberCount });
+      if (team) {
+        view.teams.push({ id: team.id, name: team.name, jerseyColor: team.jerseyColor, memberCount, members: membersByTeam.get(team.id) ?? [] });
+      }
     }
     return [...byId.values()];
   }
