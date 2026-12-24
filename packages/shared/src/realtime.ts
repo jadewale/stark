@@ -19,3 +19,6 @@ export type SocketPayloads = {
 
 /** Response of POST /api/games/:gameId/teams/:teamId/join: the request is queued, the result arrives over the socket. */
 export type JoinRequestAccepted = { requestId: string; status: 'queued' };
+
+/** Response of GET /api/realtime/token. */
+export type RealtimeTokenResponse = { token: string; expiresAt: string };
