@@ -7,7 +7,8 @@ These apply to every change, by people and by agents. `CLAUDE.md` points here.
 2. **All SQL lives in a repository.** Only `*.repository.ts` files query the database. Services, controllers and Inngest functions depend on a repository *interface* injected by token, never on `db` or `drizzle-orm`. CI fails otherwise (`scripts/check-repository-pattern.sh`).
 3. **Every external provider sits behind an interface** (email, image storage, realtime, events), so it can be swapped without touching business code.
 4. **No secrets in the repo.** It is public. Real values live in gitignored `.env` files and Fly secrets.
-5. **Prove it works** against the running app before marking a PR ready, and list what you ran under "Checked".
+5. **One schema file per table** (or a tightly related group, like Better Auth's tables) in `apps/api/src/db/schema/`, re-exported from `schema/index.ts`. Never grow one large schema file. Each file exports its table and its row type.
+6. **Prove it works** against the running app before marking a PR ready, and list what you ran under "Checked".
 
 ## Workflow
 - **Every change goes through a pull request.** `main` is protected; never push to it.
@@ -25,4 +26,5 @@ These apply to every change, by people and by agents. `CLAUDE.md` points here.
 - Shared contracts (event names and payloads, game rules, API response types) live in `packages/shared`.
 
 ## Database
+- Schema lives in `apps/api/src/db/schema/`: `auth.ts`, `games.ts`, `teams.ts`, `team-members.ts`, and shared columns in `columns.ts`. Add a new file for a new table and export it from `index.ts`.
 - Schema changes need a migration generated with `pnpm --filter api db:generate`, applied by Fly's `release_command` on deploy. Coordinate before adding one: parallel migrations collide.
