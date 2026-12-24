@@ -1,13 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
-import {
-  SOCKET_EVENTS,
-  type RealtimeTokenResponse,
-  type SocketPayloads,
-} from './contracts';
+import { toast } from 'sonner';
+import { gamesApi } from './api';
+import { SOCKET_EVENTS, type SocketPayloads } from './contracts';
 import { createMockRealtimeTransport, isMockApiEnabled } from './mock-api';
+import { queryKeys } from './queries';
 
 export type RealtimeStatus = 'disconnected' | 'connecting' | 'connected';
 
@@ -23,19 +23,7 @@ export interface RealtimeTransport {
 }
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
-
-async function fetchRealtimeToken(): Promise<string> {
-  const res = await fetch('/api/realtime/token', {
-    method: 'GET',
-    credentials: 'include',
-    cache: 'no-store',
-  });
-  if (!res.ok) {
-    throw new Error(`Failed to obtain realtime token (${res.status})`);
-  }
-  const data = (await res.json()) as RealtimeTokenResponse;
-  return data.token;
-}
+const JOIN_TIMEOUT_MS = 15_000;
 
 export function createSocketIoTransport(apiUrl = API_URL): RealtimeTransport {
   const statusListeners = new Set<(status: RealtimeStatus) => void>();
@@ -56,8 +44,9 @@ export function createSocketIoTransport(apiUrl = API_URL): RealtimeTransport {
       autoConnect: false,
       transports: ['websocket', 'polling'],
       auth: (cb) => {
-        fetchRealtimeToken()
-          .then((token) => {
+        gamesApi
+          .getRealtimeToken()
+          .then(({ token }) => {
             if (!disposed) cb({ token });
           })
           .catch(() => {
@@ -97,7 +86,6 @@ export function createSocketIoTransport(apiUrl = API_URL): RealtimeTransport {
     },
     on(event, handler) {
       const s = ensureSocket();
-      // socket.io's EventNames typing uses an untyped record by default; narrow to SocketPayloads.
       const wrapped = (payload: SocketPayloads[typeof event]) => handler(payload);
       s.on(event as string, wrapped);
       return () => {
@@ -114,23 +102,126 @@ export function createSocketIoTransport(apiUrl = API_URL): RealtimeTransport {
   };
 }
 
-export interface UseRealtimeOptions {
-  enabled: boolean;
-  onJoinSucceeded?: (payload: SocketPayloads[typeof SOCKET_EVENTS.joinSucceeded]) => void;
-  onJoinFailed?: (payload: SocketPayloads[typeof SOCKET_EVENTS.joinFailed]) => void;
-  /** Override the transport factory (useful for tests or swapping providers). */
-  createTransport?: () => RealtimeTransport;
+export interface PendingJoinMetadata {
+  gameId: string;
+  teamId: string;
+  teamName: string;
+  gameName: string;
 }
 
+interface PendingJoinEntry extends PendingJoinMetadata {
+  timerId: number;
+}
+
+type BufferedJoinResult =
+  | { type: 'succeeded' }
+  | { type: 'failed'; message: string };
+
+export interface UseRealtimeOptions {
+  enabled: boolean;
+  /** Override the transport factory (useful for tests or swapping providers). */
+  createTransport?: () => RealtimeTransport;
+  /** Override join timeout duration in milliseconds (defaults to 15s). */
+  joinTimeoutMs?: number;
+}
+
+/**
+ * Connects the realtime transport and integrates join-result socket events with
+ * TanStack Query: invalidates `['games']`, shows toasts, and clears pending
+ * "Joining…" state for the correlated `requestId`.
+ */
 export function useRealtime({
   enabled,
-  onJoinSucceeded,
-  onJoinFailed,
   createTransport,
+  joinTimeoutMs = JOIN_TIMEOUT_MS,
 }: UseRealtimeOptions) {
+  const queryClient = useQueryClient();
   const [status, setStatus] = useState<RealtimeStatus>('disconnected');
-  const handlersRef = useRef({ onJoinSucceeded, onJoinFailed });
-  handlersRef.current = { onJoinSucceeded, onJoinFailed };
+  const [pendingJoinsByGame, setPendingJoinsByGame] = useState<Record<string, string>>({});
+
+  const pendingByRequestRef = useRef<Map<string, PendingJoinEntry>>(new Map());
+  // Buffers socket results that arrive before the 202 HTTP body finishes parsing.
+  const bufferedResultsRef = useRef<Map<string, BufferedJoinResult>>(new Map());
+
+  const clearPendingJoin = useCallback((gameId: string) => {
+    setPendingJoinsByGame((prev) => {
+      if (!(gameId in prev)) return prev;
+      const next = { ...prev };
+      delete next[gameId];
+      return next;
+    });
+  }, []);
+
+  const startPendingJoin = useCallback((gameId: string, teamId: string) => {
+    setPendingJoinsByGame((prev) => ({ ...prev, [gameId]: teamId }));
+  }, []);
+
+  const settleJoinResult = useCallback(
+    (requestId: string, result: BufferedJoinResult) => {
+      const entry = pendingByRequestRef.current.get(requestId);
+      if (!entry) {
+        bufferedResultsRef.current.set(requestId, result);
+        window.setTimeout(() => {
+          bufferedResultsRef.current.delete(requestId);
+        }, joinTimeoutMs);
+        return;
+      }
+
+      window.clearTimeout(entry.timerId);
+      pendingByRequestRef.current.delete(requestId);
+      clearPendingJoin(entry.gameId);
+
+      if (result.type === 'succeeded') {
+        toast.success(`Joined ${entry.teamName}`, {
+          description: entry.gameName,
+        });
+      } else {
+        toast.error(result.message || 'Could not join team');
+      }
+
+      void queryClient.invalidateQueries({ queryKey: queryKeys.games });
+    },
+    [clearPendingJoin, joinTimeoutMs, queryClient],
+  );
+
+  const registerJoinRequest = useCallback(
+    (requestId: string, meta: PendingJoinMetadata) => {
+      const timerId = window.setTimeout(() => {
+        const entry = pendingByRequestRef.current.get(requestId);
+        if (!entry) return;
+        pendingByRequestRef.current.delete(requestId);
+        clearPendingJoin(entry.gameId);
+        toast.error('Join request timed out', {
+          description: "We didn't get a confirmation in time. Refreshing games to check your spot.",
+        });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.games });
+      }, joinTimeoutMs);
+
+      pendingByRequestRef.current.set(requestId, { ...meta, timerId });
+
+      // Apply immediately if the socket event already arrived while parsing the 202 body.
+      const buffered = bufferedResultsRef.current.get(requestId);
+      if (buffered) {
+        bufferedResultsRef.current.delete(requestId);
+        settleJoinResult(requestId, buffered);
+      }
+    },
+    [clearPendingJoin, joinTimeoutMs, queryClient, settleJoinResult],
+  );
+
+  // Clear pending timers on unmount.
+  useEffect(() => {
+    const pendingMap = pendingByRequestRef.current;
+    return () => {
+      for (const entry of pendingMap.values()) {
+        window.clearTimeout(entry.timerId);
+      }
+      pendingMap.clear();
+    };
+  }, []);
+
+  const settleRef = useRef(settleJoinResult);
+  settleRef.current = settleJoinResult;
 
   useEffect(() => {
     if (!enabled) {
@@ -144,10 +235,13 @@ export function useRealtime({
 
     const offStatus = transport.onStatusChange(setStatus);
     const offSucceeded = transport.on(SOCKET_EVENTS.joinSucceeded, (payload) => {
-      handlersRef.current.onJoinSucceeded?.(payload);
+      settleRef.current(payload.requestId, { type: 'succeeded' });
     });
     const offFailed = transport.on(SOCKET_EVENTS.joinFailed, (payload) => {
-      handlersRef.current.onJoinFailed?.(payload);
+      settleRef.current(payload.requestId, {
+        type: 'failed',
+        message: payload.message,
+      });
     });
 
     transport.connect();
@@ -160,5 +254,11 @@ export function useRealtime({
     };
   }, [enabled, createTransport]);
 
-  return { status };
+  return {
+    status,
+    pendingJoinsByGame,
+    startPendingJoin,
+    registerJoinRequest,
+    clearPendingJoin,
+  };
 }

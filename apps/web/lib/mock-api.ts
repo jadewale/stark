@@ -196,6 +196,10 @@ export function installDevMockFetch(): void {
     if (path === '/api/games' && method === 'GET') {
       if (!signedIn) return jsonResponse({ message: 'Unauthorized' }, 401);
       const state = params.get('mockState');
+      if (state === 'loading') {
+        await new Promise((r) => setTimeout(r, 60_000));
+        return jsonResponse([], 200);
+      }
       if (state === 'error') {
         return jsonResponse({ message: 'Could not reach the games service right now.' }, 500);
       }

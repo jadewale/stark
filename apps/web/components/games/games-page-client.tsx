@@ -1,33 +1,21 @@
 'use client';
 
+import { useQueryClient } from '@tanstack/react-query';
 import { AlertCircleIcon, CalendarX2Icon, Loader2Icon, RefreshCwIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { isApiError } from '@/lib/api';
 import { signOut, useSession } from '@/lib/auth-client';
-import type { GameView, SocketPayloads, SOCKET_EVENTS, TeamView } from '@/lib/contracts';
-import { ApiError, fetchGames, leaveGame, requestJoinTeam } from '@/lib/games-api';
+import type { GameView, TeamView } from '@/lib/contracts';
 import { buildSignInUrl } from '@/lib/navigation';
+import { queryKeys, useGames, useJoinTeam, useLeaveGame } from '@/lib/queries';
 import { useRealtime } from '@/lib/use-realtime';
 import { cn } from '@/lib/utils';
 import { GameCard } from './game-card';
 import { GamesHeader } from './games-header';
-
-const JOIN_TIMEOUT_MS = 15_000;
-
-interface PendingJoinEntry {
-  gameId: string;
-  teamId: string;
-  teamName: string;
-  gameName: string;
-  timerId: number;
-}
-
-type BufferedJoinResult =
-  | { type: 'succeeded' }
-  | { type: 'failed'; message: string };
 
 function GamesSkeleton() {
   return (
@@ -54,23 +42,11 @@ function GamesSkeleton() {
 
 export function GamesPageClient() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { data: session, isPending: sessionPending } = useSession();
 
-  const [games, setGames] = useState<GameView[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
-
-  // Maps gameId -> teamId currently waiting for a join result.
-  const [pendingJoinsByGame, setPendingJoinsByGame] = useState<Record<string, string>>({});
-  // Maps gameId -> true while leaving.
   const [leavingByGame, setLeavingByGame] = useState<Record<string, boolean>>({});
-
-  // Request-id tracking for socket correlation and 15-second timeouts.
-  const pendingByRequestRef = useRef<Map<string, PendingJoinEntry>>(new Map());
-  // Buffers socket results that arrive before the 202 HTTP body finishes parsing.
-  const bufferedResultsRef = useRef<Map<string, BufferedJoinResult>>(new Map());
 
   const redirectToSignIn = useCallback(() => {
     router.replace(buildSignInUrl('/games'));
@@ -82,154 +58,50 @@ export function GamesPageClient() {
     }
   }, [sessionPending, session, redirectToSignIn]);
 
-  // Clear any pending join timers on unmount.
-  useEffect(() => {
-    const pendingMap = pendingByRequestRef.current;
-    return () => {
-      for (const entry of pendingMap.values()) {
-        window.clearTimeout(entry.timerId);
-      }
-      pendingMap.clear();
-    };
-  }, []);
+  const gamesQuery = useGames({ enabled: Boolean(session) });
+  const joinTeamMutation = useJoinTeam();
+  const leaveGameMutation = useLeaveGame();
 
-  const loadGames = useCallback(
-    async (opts?: { silent?: boolean; signal?: AbortSignal }) => {
-      if (opts?.silent) {
-        setRefreshing(true);
-      } else {
-        setLoading(true);
-      }
-      setLoadError(null);
-
-      try {
-        const data = await fetchGames(opts?.signal);
-        setGames(data);
-      } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError') return;
-        if (err instanceof ApiError && err.status === 401) {
-          redirectToSignIn();
-          return;
-        }
-        setLoadError(err instanceof Error ? err.message : 'Could not load upcoming games.');
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    },
-    [redirectToSignIn],
-  );
+  const {
+    status: realtimeStatus,
+    pendingJoinsByGame,
+    startPendingJoin,
+    registerJoinRequest,
+    clearPendingJoin,
+  } = useRealtime({ enabled: Boolean(session) });
 
   useEffect(() => {
-    if (sessionPending || !session) return;
-    const controller = new AbortController();
-    void loadGames({ signal: controller.signal });
-    return () => controller.abort();
-  }, [sessionPending, session, loadGames]);
-
-  const clearPendingGame = useCallback((gameId: string) => {
-    setPendingJoinsByGame((prev) => {
-      if (!(gameId in prev)) return prev;
-      const next = { ...prev };
-      delete next[gameId];
-      return next;
-    });
-  }, []);
-
-  const settleJoinResult = useCallback(
-    (requestId: string, result: BufferedJoinResult) => {
-      const entry = pendingByRequestRef.current.get(requestId);
-      if (!entry) {
-        // Socket event arrived before the 202 response registered this requestId; buffer briefly.
-        bufferedResultsRef.current.set(requestId, result);
-        window.setTimeout(() => {
-          bufferedResultsRef.current.delete(requestId);
-        }, JOIN_TIMEOUT_MS);
-        return;
-      }
-
-      window.clearTimeout(entry.timerId);
-      pendingByRequestRef.current.delete(requestId);
-      clearPendingGame(entry.gameId);
-
-      if (result.type === 'succeeded') {
-        toast.success(`Joined ${entry.teamName}`, {
-          description: entry.gameName,
-        });
-      } else {
-        toast.error(result.message || 'Could not join team');
-      }
-
-      void loadGames({ silent: true });
-    },
-    [clearPendingGame, loadGames],
-  );
-
-  const handleJoinSucceeded = useCallback(
-    (payload: SocketPayloads[typeof SOCKET_EVENTS.joinSucceeded]) => {
-      settleJoinResult(payload.requestId, { type: 'succeeded' });
-    },
-    [settleJoinResult],
-  );
-
-  const handleJoinFailed = useCallback(
-    (payload: SocketPayloads[typeof SOCKET_EVENTS.joinFailed]) => {
-      settleJoinResult(payload.requestId, {
-        type: 'failed',
-        message: payload.message,
-      });
-    },
-    [settleJoinResult],
-  );
-
-  const { status: realtimeStatus } = useRealtime({
-    enabled: Boolean(session),
-    onJoinSucceeded: handleJoinSucceeded,
-    onJoinFailed: handleJoinFailed,
-  });
+    if (isApiError(gamesQuery.error) && gamesQuery.error.status === 401) {
+      redirectToSignIn();
+    }
+  }, [gamesQuery.error, redirectToSignIn]);
 
   async function handleJoin(game: GameView, team: TeamView) {
-    setPendingJoinsByGame((prev) => ({ ...prev, [game.id]: team.id }));
+    startPendingJoin(game.id, team.id);
 
     try {
-      const result = await requestJoinTeam(game.id, team.id);
+      const result = await joinTeamMutation.mutateAsync({
+        gameId: game.id,
+        teamId: team.id,
+      });
 
-      if (result.status === 'joined') {
-        clearPendingGame(game.id);
+      // Fallback when tested against a synchronous 204 API without the async queue.
+      if (!result || !result.requestId) {
+        clearPendingJoin(game.id);
         toast.success(`Joined ${team.name}`, { description: game.name });
-        void loadGames({ silent: true });
+        await queryClient.invalidateQueries({ queryKey: queryKeys.games });
         return;
       }
 
-      const { requestId } = result;
-      const timerId = window.setTimeout(() => {
-        const entry = pendingByRequestRef.current.get(requestId);
-        if (!entry) return;
-        pendingByRequestRef.current.delete(requestId);
-        clearPendingGame(entry.gameId);
-        toast.error('Join request timed out', {
-          description: "We didn't get a confirmation in time. Refreshing games to check your spot.",
-        });
-        void loadGames({ silent: true });
-      }, JOIN_TIMEOUT_MS);
-
-      pendingByRequestRef.current.set(requestId, {
+      registerJoinRequest(result.requestId, {
         gameId: game.id,
         teamId: team.id,
         teamName: team.name,
         gameName: game.name,
-        timerId,
       });
-
-      // If the socket event already arrived while parsing the 202 response, apply it now.
-      const buffered = bufferedResultsRef.current.get(requestId);
-      if (buffered) {
-        bufferedResultsRef.current.delete(requestId);
-        settleJoinResult(requestId, buffered);
-      }
     } catch (err) {
-      clearPendingGame(game.id);
-      if (err instanceof ApiError && err.status === 401) {
+      clearPendingJoin(game.id);
+      if (isApiError(err) && err.status === 401) {
         redirectToSignIn();
         return;
       }
@@ -240,11 +112,10 @@ export function GamesPageClient() {
   async function handleLeave(game: GameView) {
     setLeavingByGame((prev) => ({ ...prev, [game.id]: true }));
     try {
-      await leaveGame(game.id);
+      await leaveGameMutation.mutateAsync(game.id);
       toast.success('Left game', { description: `You left ${game.name}.` });
-      void loadGames({ silent: true });
     } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
+      if (isApiError(err) && err.status === 401) {
         redirectToSignIn();
         return;
       }
@@ -262,6 +133,7 @@ export function GamesPageClient() {
     setSigningOut(true);
     try {
       await signOut();
+      queryClient.clear();
       router.replace('/sign-in');
     } catch {
       toast.error('Could not sign out. Please try again.');
@@ -279,6 +151,8 @@ export function GamesPageClient() {
       </div>
     );
   }
+
+  const games = gamesQuery.data ?? [];
 
   return (
     <div className="min-h-dvh bg-background">
@@ -319,18 +193,21 @@ export function GamesPageClient() {
               type="button"
               variant="outline"
               size="sm"
-              disabled={loading || refreshing}
-              onClick={() => void loadGames({ silent: !loadError })}
+              disabled={gamesQuery.isPending || gamesQuery.isFetching}
+              onClick={() => void gamesQuery.refetch()}
             >
-              <RefreshCwIcon className={cn('size-3.5', refreshing && 'animate-spin')} aria-hidden />
+              <RefreshCwIcon
+                className={cn('size-3.5', gamesQuery.isFetching && !gamesQuery.isPending && 'animate-spin')}
+                aria-hidden
+              />
               Refresh
             </Button>
           </div>
         </div>
 
-        {loading ? (
+        {gamesQuery.isPending ? (
           <GamesSkeleton />
-        ) : loadError ? (
+        ) : gamesQuery.isError ? (
           <Card className="border-destructive/35 py-10">
             <CardContent className="flex flex-col items-center gap-4 text-center">
               <div className="inline-flex size-11 items-center justify-center rounded-full bg-destructive/15 text-destructive">
@@ -338,9 +215,11 @@ export function GamesPageClient() {
               </div>
               <div className="space-y-1">
                 <h2 className="text-base font-semibold text-foreground">Couldn&apos;t load upcoming games</h2>
-                <p className="max-w-md text-sm text-muted-foreground">{loadError}</p>
+                <p className="max-w-md text-sm text-muted-foreground">
+                  {gamesQuery.error.message || 'Could not load upcoming games.'}
+                </p>
               </div>
-              <Button type="button" onClick={() => void loadGames()}>
+              <Button type="button" onClick={() => void gamesQuery.refetch()}>
                 Try again
               </Button>
             </CardContent>
@@ -357,7 +236,7 @@ export function GamesPageClient() {
                   New matches will show up here as soon as the pitch schedule is posted.
                 </p>
               </div>
-              <Button type="button" variant="outline" onClick={() => void loadGames()}>
+              <Button type="button" variant="outline" onClick={() => void gamesQuery.refetch()}>
                 Check again
               </Button>
             </CardContent>
