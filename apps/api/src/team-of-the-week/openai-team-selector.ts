@@ -18,26 +18,39 @@ Rules:
 
 /** Picks the team with OpenAI's Responses API and Structured Outputs (a zod schema). */
 export class OpenAITeamSelector implements TeamSelector {
-  private client?: OpenAI;
+  constructor(
+    private readonly options: { apiKey?: string; model: string } = config.openai,
+    private client?: Pick<OpenAI, 'responses'>,
+  ) {}
 
   async select(input: SelectionInput, problems: string[] = []): Promise<SelectorAnswer> {
-    const { apiKey, model } = config.openai;
+    const { apiKey, model } = this.options;
     if (!apiKey) throw new NonRetriableError('OPENAI_API_KEY is not set, so the Team of the Week cannot be picked');
     this.client ??= new OpenAI({ apiKey });
 
     const retry = problems.length
       ? `\n\nYour previous answer was rejected for these reasons. Fix every one:\n- ${problems.join('\n- ')}`
       : '';
-    const response = await this.client.responses.parse({
-      model,
-      input: [
-        { role: 'system', content: SYSTEM_PROMPT },
-        { role: 'user', content: JSON.stringify(input) + retry },
-      ],
-      text: { format: zodTextFormat(TeamSelectionSchema, 'team_of_the_week') },
-    });
+    const response = await this.client.responses
+      .parse({
+        model,
+        input: [
+          { role: 'system', content: SYSTEM_PROMPT },
+          { role: 'user', content: JSON.stringify(input) + retry },
+        ],
+        text: { format: zodTextFormat(TeamSelectionSchema, 'team_of_the_week') },
+      })
+      .catch((err: unknown) => {
+        throw isPermanent(err) ? new NonRetriableError(`OpenAI rejected the request for ${model}: ${(err as Error).message}`) : err;
+      });
     // null when the model refused or was cut off; throwing lets Inngest retry the step.
     if (!response.output_parsed) throw new Error(`OpenAI returned no team (status ${response.status})`);
     return { output: response.output_parsed, model: response.model };
   }
+}
+
+/** A bad key, no access to the model, or a bad request: retrying won't help. Rate limits and 5xx are retried. */
+function isPermanent(err: unknown): boolean {
+  const status = err instanceof OpenAI.APIError ? err.status : undefined;
+  return status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 409 && status !== 429;
 }
