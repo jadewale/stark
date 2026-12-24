@@ -10,6 +10,8 @@ export const EVENTS = {
   digestRequested: 'games/digest-requested',
   /** The admin posted or changed a game's result. */
   gameResultPosted: 'game/result-posted',
+  /** Pick the Team of the Week for one week. Sent by POST /api/admin/team-of-the-week. */
+  teamOfWeekRequested: 'team-of-week/requested',
 } as const;
 
 export type EventName = (typeof EVENTS)[keyof typeof EVENTS];
@@ -24,5 +26,7 @@ export type EventPayloads = {
   [EVENTS.digestRequested]: { requestedBy: DigestTrigger };
   /** postedAt is ISO 8601. */
   [EVENTS.gameResultPosted]: { gameId: string; postedAt: string };
+  /** weekStart is a Monday, YYYY-MM-DD (UTC). */
+  [EVENTS.teamOfWeekRequested]: { weekStart: string };
 };
 
