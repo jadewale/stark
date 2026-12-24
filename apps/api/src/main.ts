@@ -1,20 +1,21 @@
 import 'reflect-metadata';
 import { config } from './config';
-import { Controller, Get, Module, ValidationPipe } from '@nestjs/common';
+import { Controller, Get, Inject, Module, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { toNodeHandler } from 'better-auth/node';
 import express from 'express';
 import { serve } from 'inngest/express';
-import { sql } from 'drizzle-orm';
 import { auth } from './auth/auth';
 import { ADMIN_KEY_HEADER, AdminKeyGuard, SessionGuard } from './auth/guards';
-import { db } from './db';
+import { DrizzleHealthRepository, HEALTH_REPOSITORY, HealthRepository } from './health/health.repository';
 import { inngest } from './inngest/client';
 import { functions } from './inngest/functions';
 
 @Controller()
 class HealthController {
+  constructor(@Inject(HEALTH_REPOSITORY) private readonly healthRepo: HealthRepository) {}
+
   @Get('health')
   health() {
     return { ok: true, machine: process.env.FLY_MACHINE_ID ?? 'local', region: process.env.FLY_REGION ?? 'local' };
@@ -24,14 +25,14 @@ class HealthController {
   @Get('health/db')
   async dbHealth() {
     const started = Date.now();
-    await db.execute(sql`select 1`);
+    await this.healthRepo.ping();
     return { ok: true, ms: Date.now() - started };
   }
 }
 
 @Module({
   controllers: [HealthController],
-  providers: [SessionGuard, AdminKeyGuard],
+  providers: [SessionGuard, AdminKeyGuard, { provide: HEALTH_REPOSITORY, useClass: DrizzleHealthRepository }],
 })
 class AppModule {}
 

@@ -9,7 +9,7 @@ These apply to every change, by people and by agents. `CLAUDE.md` points here.
 - This repo is **public**. Never commit secrets, `.env` files, or personal emails. Real values live in gitignored `.env` files and in Fly secrets. `.env.example` lists the names.
 
 ## Code structure (API)
-- **Repository pattern for all SQL.** Drizzle queries live only in `*.repository.ts` classes. Each repository implements an interface (e.g. `GamesRepository`), and services receive it through a Nest injection token. No service, controller or Inngest function imports `db` directly.
+- **Repository pattern for all SQL.** Drizzle queries live only in `*.repository.ts` classes. Each repository implements an interface (e.g. `GamesRepository`), and services receive it through a Nest injection token. No service, controller or Inngest function imports `db` or `drizzle-orm` directly. **CI enforces this** with `scripts/check-repository-pattern.sh`. The only exceptions are `src/db/` itself, `src/migrate.ts`, and Better Auth's adapter in `src/auth/auth.ts`.
 - **Interfaces for every external provider**, so it can be replaced without touching business code:
   - email: `EmailSender` (implemented by `ResendEmailSender`)
   - images: `ImageStorage` (implemented by `CloudinaryImageStorage`, when added)
