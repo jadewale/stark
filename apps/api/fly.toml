@@ -1,0 +1,21 @@
+# Deploy from the repo root: ./scripts/deploy.sh (or fly deploy . -c apps/api/fly.toml --dockerfile apps/api/Dockerfile)
+app = "stark-test-api"
+primary_region = "lhr"
+
+[http_service]
+  internal_port = 3001
+  force_https = true
+  auto_stop_machines = "off"   # websockets and Inngest need it awake
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/api/health"
+    interval = "15s"
+    timeout = "5s"
+    grace_period = "10s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

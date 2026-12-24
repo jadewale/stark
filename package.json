@@ -1,0 +1,14 @@
+{
+  "name": "stark",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck"
+  },
+  "devDependencies": {
+    "turbo": "2.11.17",
+    "typescript": "^7.1.2"
+  }
+}
