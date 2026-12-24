@@ -34,17 +34,30 @@ jobs:
       - name: Unit tests (no database)
         run: pnpm test
 
-  # Repository integration tests and API e2e tests against the stark_test database.
+  # Repository integration tests and API e2e tests against a fresh Postgres per run. Each run
+  # migrates an empty database, so one branch's unmerged migrations can't make drizzle skip
+  # another's (a shared database once failed #27 with "relation notification_preferences does
+  # not exist").
   db-tests:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        # The official image ships the contrib extensions (btree_gist and friends).
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: stark_test # test-db-guard only allows databases ending in _test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d stark_test"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
     env:
-      DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/stark_test
     steps:
-      - name: Require the TEST_DATABASE_URL secret
-        if: env.DATABASE_URL == ''
-        run: |
-          echo "::error::TEST_DATABASE_URL is not available (e.g. a PR from a fork), so database tests cannot run."
-          exit 1
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -53,7 +66,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter api... build
-      - name: Apply migrations to stark_test
+      - name: Apply migrations to the fresh stark_test
         run: node apps/api/dist/migrate.js
       - name: Integration tests
         run: pnpm test:integration

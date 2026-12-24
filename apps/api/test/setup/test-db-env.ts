@@ -1,5 +1,6 @@
-// Integration and e2e tests run against stark_test. Locally DATABASE_URL comes from apps/api/.env.test
-// (gitignored); in CI from the TEST_DATABASE_URL secret. Real env vars win over the file.
+// Integration and e2e tests run against a database named *_test. In CI, DATABASE_URL points at a fresh
+// postgres:17 service container per run. Locally it is exported (e.g. a throwaway container) or read
+// from apps/api/.env.test (gitignored). Real env vars win over the file.
 import 'reflect-metadata';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
@@ -11,7 +12,7 @@ if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 assertTestDatabase(process.env.DATABASE_URL);
 
-// CI only provides DATABASE_URL. Placeholders keep config.ts happy; no test calls these providers.
+// CI provides only DATABASE_URL. Placeholders keep config.ts happy; no test calls these providers.
 const placeholders: Record<string, string> = {
   WEB_URL: 'http://localhost:3000',
   BETTER_AUTH_SECRET: 'integration-test-secret-integration',
