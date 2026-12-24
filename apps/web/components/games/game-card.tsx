@@ -2,6 +2,8 @@
 
 import { GAME_FORMATS, JERSEY_COLORS, type GameView, type TeamView } from '@stark/shared';
 import { CalendarIcon, CheckCircle2Icon, ClockIcon, Loader2Icon, UsersIcon } from 'lucide-react';
+import Link from 'next/link';
+import { PlayerAvatar } from '@/components/profile/player-avatar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { resolveJerseyColor, type JerseyColorPalette } from '@/lib/contracts';
@@ -109,6 +111,7 @@ export function GameCard({
             const fillPct = Math.min(100, Math.round((team.memberCount / Math.max(1, game.maxSquadSize)) * 100));
             const jersey = resolveJerseyColor(team.jerseyColor, jerseyPalette);
             const isWhite = isWhiteJerseyHex(jersey.hex);
+            const members = team.members;
 
             return (
               <div
@@ -149,6 +152,29 @@ export function GameCard({
                       }}
                     />
                   </div>
+
+                  {members.length > 0 && (
+                    <ul
+                      aria-label={`${team.name} players`}
+                      className="flex flex-wrap gap-1.5 pt-0.5"
+                    >
+                      {members.map((member) => (
+                        <li key={member.id}>
+                          <Link
+                            href={`/players/${encodeURIComponent(member.id)}`}
+                            className="inline-flex max-w-44 items-center gap-1.5 rounded-full border border-border/75 bg-card/75 py-0.5 pr-2.5 pl-0.5 text-xs font-medium text-foreground transition-colors outline-none hover:border-primary/45 hover:bg-accent/70 focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <PlayerAvatar
+                              name={member.name}
+                              image={member.image}
+                              size="xs"
+                            />
+                            <span className="truncate">{member.name}</span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
 
                 <div className="flex items-center justify-between gap-2">

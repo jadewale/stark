@@ -1,10 +1,17 @@
 'use client';
 
 import {
+  ATTRIBUTE_CATEGORIES,
+  isAttributeKey,
   SOCKET_EVENTS,
+  type AttributeKey,
+  type AttributeRating,
+  type AvatarUploadSignature,
   type GameView,
   type JoinRequestAccepted,
+  type PlayerProfile,
   type SocketPayloads,
+  type StarRating as StarValue,
 } from '@stark/shared';
 import { DEFAULT_JERSEY_COLOR_OPTIONS } from './contracts';
 import type { RealtimeStatus, RealtimeTransport } from './use-realtime';
@@ -71,6 +78,148 @@ const MOCK_USER = {
   updatedAt: new Date().toISOString(),
 };
 
+interface MockPlayerRecord {
+  id: string;
+  name: string;
+  image: string | null;
+}
+
+const mockPlayers: Record<string, MockPlayerRecord> = {
+  'mock-user-1': { id: 'mock-user-1', name: 'Alex Morgan', image: null },
+  'mock-user-2': { id: 'mock-user-2', name: 'Marcus Cole', image: null },
+  'mock-user-3': { id: 'mock-user-3', name: 'Sofia Silva', image: null },
+  'mock-user-4': { id: 'mock-user-4', name: 'Devon Brooks', image: null },
+  'mock-user-5': { id: 'mock-user-5', name: 'Priya Shah', image: null },
+  'mock-user-6': { id: 'mock-user-6', name: 'Jonah Reed', image: null },
+};
+
+interface MockStoredRating {
+  id: string;
+  playerId: string;
+  attributeKey: AttributeKey;
+  raterId: string;
+  stars: StarValue;
+  note: string | null;
+  updatedAt: string;
+}
+
+let mockRatingCounter = 10;
+const mockRatings: MockStoredRating[] = [
+  {
+    id: 'rating-1',
+    playerId: 'mock-user-1',
+    attributeKey: 'pace.acceleration',
+    raterId: 'mock-user-2',
+    stars: 5,
+    note: 'Explosive first five yards on the counter last Thursday.',
+    updatedAt: new Date(Date.now() - 86_400_000 * 2).toISOString(),
+  },
+  {
+    id: 'rating-2',
+    playerId: 'mock-user-1',
+    attributeKey: 'pace.acceleration',
+    raterId: 'mock-user-1',
+    stars: 4,
+    note: 'Feeling sharp after sprint drills.',
+    updatedAt: new Date(Date.now() - 86_400_000).toISOString(),
+  },
+  {
+    id: 'rating-3',
+    playerId: 'mock-user-1',
+    attributeKey: 'shooting.finishing',
+    raterId: 'mock-user-3',
+    stars: 4,
+    note: 'Clinical near-post finish in the final minute.',
+    updatedAt: new Date(Date.now() - 86_400_000 * 3).toISOString(),
+  },
+  {
+    id: 'rating-4',
+    playerId: 'mock-user-2',
+    attributeKey: 'passing.through_balls_vision',
+    raterId: 'mock-user-1',
+    stars: 5,
+    note: 'Threaded two line-breaking balls from deep midfield.',
+    updatedAt: new Date(Date.now() - 86_400_000).toISOString(),
+  },
+  {
+    id: 'rating-5',
+    playerId: 'mock-user-2',
+    attributeKey: 'defending.tackling',
+    raterId: 'mock-user-3',
+    stars: 4,
+    note: 'Clean sliding recovery on the edge of the box.',
+    updatedAt: new Date(Date.now() - 86_400_000 * 4).toISOString(),
+  },
+];
+
+function avg(nums: number[]): number | null {
+  if (nums.length === 0) return null;
+  return Number((nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(2));
+}
+
+function buildMockProfile(playerId: string, viewerId: string): PlayerProfile | null {
+  const player = mockPlayers[playerId];
+  if (!player) return null;
+
+  const ratedAttributeAverages: number[] = [];
+
+  const categories = ATTRIBUTE_CATEGORIES.map((cat) => {
+    const catAverages: number[] = [];
+    const attributes = cat.attributes.map((attr) => {
+      const entries = mockRatings.filter(
+        (r) => r.playerId === playerId && r.attributeKey === attr.key,
+      );
+      const average = avg(entries.map((e) => e.stars));
+      if (average !== null) {
+        catAverages.push(average);
+        ratedAttributeAverages.push(average);
+      }
+      const mine = entries.find((e) => e.raterId === viewerId) ?? null;
+      return {
+        key: attr.key,
+        label: attr.label,
+        average,
+        count: entries.length,
+        myRating: mine ? { id: mine.id, stars: mine.stars, note: mine.note } : null,
+      };
+    });
+
+    return {
+      key: cat.key,
+      label: cat.label,
+      average: avg(catAverages),
+      attributes,
+    };
+  });
+
+  return {
+    id: player.id,
+    name: player.name,
+    image: player.image,
+    overall: avg(ratedAttributeAverages),
+    isMe: player.id === viewerId,
+    categories,
+  };
+}
+
+function buildMockAttributeRatings(playerId: string, key: AttributeKey): AttributeRating[] {
+  return mockRatings
+    .filter((r) => r.playerId === playerId && r.attributeKey === key)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .map((r) => {
+      const rater = mockPlayers[r.raterId] ?? { id: r.raterId, name: 'Player', image: null };
+      return {
+        id: r.id,
+        raterId: r.raterId,
+        raterName: rater.name,
+        raterImage: rater.image,
+        stars: r.stars,
+        note: r.note,
+        updatedAt: r.updatedAt,
+      };
+    });
+}
+
 function createInitialGames(): GameView[] {
   const now = new Date();
   const slot = (daysAhead: number, hour: number, durationHours: number) => {
@@ -89,8 +238,29 @@ function createInitialGames(): GameView[] {
       maxSquadSize: 5,
       ...slot(1, 19, 1),
       teams: [
-        { id: 'team-emerald', name: 'Emerald XI', jerseyColor: 'green', memberCount: 3, members: [] },
-        { id: 'team-cobalt', name: 'Cobalt FC', jerseyColor: 'blue', memberCount: 4, members: [] },
+        {
+          id: 'team-emerald',
+          name: 'Emerald XI',
+          jerseyColor: 'green',
+          memberCount: 3,
+          members: [
+            { id: 'mock-user-2', name: 'Marcus Cole', image: null },
+            { id: 'mock-user-3', name: 'Sofia Silva', image: null },
+            { id: 'mock-user-4', name: 'Devon Brooks', image: null },
+          ],
+        },
+        {
+          id: 'team-cobalt',
+          name: 'Cobalt FC',
+          jerseyColor: 'blue',
+          memberCount: 4,
+          members: [
+            { id: 'mock-user-3', name: 'Sofia Silva', image: null },
+            { id: 'mock-user-4', name: 'Devon Brooks', image: null },
+            { id: 'mock-user-5', name: 'Priya Shah', image: null },
+            { id: 'mock-user-6', name: 'Jonah Reed', image: null },
+          ],
+        },
       ],
       myTeamId: null,
     },
@@ -101,8 +271,31 @@ function createInitialGames(): GameView[] {
       maxSquadSize: 5,
       ...slot(2, 20, 1),
       teams: [
-        { id: 'team-gold', name: 'Gold Rovers', jerseyColor: 'yellow', memberCount: 5, members: [] },
-        { id: 'team-crimson', name: 'Crimson Athletic', jerseyColor: 'red', memberCount: 4, members: [] },
+        {
+          id: 'team-gold',
+          name: 'Gold Rovers',
+          jerseyColor: 'yellow',
+          memberCount: 5,
+          members: [
+            { id: 'mock-user-2', name: 'Marcus Cole', image: null },
+            { id: 'mock-user-3', name: 'Sofia Silva', image: null },
+            { id: 'mock-user-4', name: 'Devon Brooks', image: null },
+            { id: 'mock-user-5', name: 'Priya Shah', image: null },
+            { id: 'mock-user-6', name: 'Jonah Reed', image: null },
+          ],
+        },
+        {
+          id: 'team-crimson',
+          name: 'Crimson Athletic',
+          jerseyColor: 'red',
+          memberCount: 4,
+          members: [
+            { id: 'mock-user-1', name: 'Alex Morgan', image: null },
+            { id: 'mock-user-4', name: 'Devon Brooks', image: null },
+            { id: 'mock-user-5', name: 'Priya Shah', image: null },
+            { id: 'mock-user-6', name: 'Jonah Reed', image: null },
+          ],
+        },
       ],
       myTeamId: 'team-crimson',
     },
@@ -113,8 +306,28 @@ function createInitialGames(): GameView[] {
       maxSquadSize: 11,
       ...slot(4, 10, 2),
       teams: [
-        { id: 'team-ivory', name: 'Northside Ivory', jerseyColor: 'white', memberCount: 9, members: [] },
-        { id: 'team-obsidian', name: 'Harbour Black', jerseyColor: 'black', memberCount: 8, members: [] },
+        {
+          id: 'team-ivory',
+          name: 'Northside Ivory',
+          jerseyColor: 'white',
+          memberCount: 9,
+          members: [
+            { id: 'mock-user-2', name: 'Marcus Cole', image: null },
+            { id: 'mock-user-3', name: 'Sofia Silva', image: null },
+            { id: 'mock-user-4', name: 'Devon Brooks', image: null },
+            { id: 'mock-user-5', name: 'Priya Shah', image: null },
+          ],
+        },
+        {
+          id: 'team-obsidian',
+          name: 'Harbour Black',
+          jerseyColor: 'black',
+          memberCount: 8,
+          members: [
+            { id: 'mock-user-1', name: 'Alex Morgan', image: null },
+            { id: 'mock-user-6', name: 'Jonah Reed', image: null },
+          ],
+        },
       ],
       myTeamId: null,
     },
@@ -136,6 +349,15 @@ function jsonResponse(body: unknown, status = 200): Response {
     status,
     headers: { 'content-type': 'application/json' },
   });
+}
+
+async function readJsonBody(init?: RequestInit): Promise<Record<string, unknown>> {
+  if (!init?.body || typeof init.body !== 'string') return {};
+  try {
+    return JSON.parse(init.body) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
 }
 
 export function installDevMockFetch(): void {
@@ -166,7 +388,10 @@ export function installDevMockFetch(): void {
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         },
-        user: MOCK_USER,
+        user: {
+          ...MOCK_USER,
+          image: mockPlayers[MOCK_USER.id]?.image ?? null,
+        },
       });
     }
 
@@ -212,6 +437,114 @@ export function installDevMockFetch(): void {
         return jsonResponse([], 200);
       }
       return jsonResponse(structuredClone(mockGames), 200);
+    }
+
+    // Player profile endpoints
+    if (path === '/api/players/me' && method === 'GET') {
+      if (!signedIn) return jsonResponse({ message: 'Unauthorized' }, 401);
+      const profile = buildMockProfile(MOCK_USER.id, MOCK_USER.id);
+      return jsonResponse(profile, 200);
+    }
+
+    if (path === '/api/players/me/avatar/signature' && method === 'POST') {
+      if (!signedIn) return jsonResponse({ message: 'Unauthorized' }, 401);
+      const signature: AvatarUploadSignature = {
+        uploadUrl: 'https://api.cloudinary.com/v1_1/mock-cloud/image/upload',
+        maxFileBytes: 5 * 1024 * 1024,
+        allowedFormats: ['jpg', 'jpeg', 'png', 'webp', 'gif'],
+        fields: {
+          api_key: 'mock-api-key',
+          timestamp: String(Math.floor(Date.now() / 1000)),
+          signature: 'mock-signature',
+          folder: 'stark/avatars',
+          public_id: MOCK_USER.id,
+          overwrite: 'true',
+          allowed_formats: 'jpg,jpeg,png,webp,gif',
+        },
+      };
+      return jsonResponse(signature, 200);
+    }
+
+    if (path === '/api/players/me/avatar' && method === 'PUT') {
+      if (!signedIn) return jsonResponse({ message: 'Unauthorized' }, 401);
+      const body = await readJsonBody(init);
+      if (typeof body.url === 'string') {
+        mockPlayers[MOCK_USER.id].image = body.url;
+        MOCK_USER.image = body.url;
+      }
+      return jsonResponse(buildMockProfile(MOCK_USER.id, MOCK_USER.id), 200);
+    }
+
+    const deleteNoteMatch = path.match(/^\/api\/players\/me\/notes\/([^/]+)$/);
+    if (deleteNoteMatch && method === 'DELETE') {
+      if (!signedIn) return jsonResponse({ message: 'Unauthorized' }, 401);
+      const ratingId = decodeURIComponent(deleteNoteMatch[1]);
+      const found = mockRatings.find((r) => r.id === ratingId && r.playerId === MOCK_USER.id);
+      if (found) found.note = null;
+      return new Response(null, { status: 204 });
+    }
+
+    const attrRatingsMatch = path.match(/^\/api\/players\/([^/]+)\/attributes\/([^/]+)\/ratings$/);
+    if (attrRatingsMatch && method === 'GET') {
+      if (!signedIn) return jsonResponse({ message: 'Unauthorized' }, 401);
+      const playerId = decodeURIComponent(attrRatingsMatch[1]);
+      const attrKey = decodeURIComponent(attrRatingsMatch[2]);
+      if (!mockPlayers[playerId]) return jsonResponse({ message: 'Player not found' }, 404);
+      if (!isAttributeKey(attrKey)) return jsonResponse({ message: 'Invalid attribute' }, 400);
+      return jsonResponse(buildMockAttributeRatings(playerId, attrKey), 200);
+    }
+
+    const rateMatch = path.match(/^\/api\/players\/([^/]+)\/ratings\/([^/]+)$/);
+    if (rateMatch && (method === 'PUT' || method === 'DELETE')) {
+      if (!signedIn) return jsonResponse({ message: 'Unauthorized' }, 401);
+      const playerId = decodeURIComponent(rateMatch[1]);
+      const attrKey = decodeURIComponent(rateMatch[2]);
+      if (!mockPlayers[playerId]) return jsonResponse({ message: 'Player not found' }, 404);
+      if (!isAttributeKey(attrKey)) return jsonResponse({ message: 'Invalid attribute' }, 400);
+
+      const existingIdx = mockRatings.findIndex(
+        (r) => r.playerId === playerId && r.attributeKey === attrKey && r.raterId === MOCK_USER.id,
+      );
+
+      if (method === 'DELETE') {
+        if (existingIdx !== -1) mockRatings.splice(existingIdx, 1);
+        return jsonResponse(buildMockProfile(playerId, MOCK_USER.id), 200);
+      }
+
+      const body = await readJsonBody(init);
+      const stars = Number(body.stars) as StarValue;
+      const note =
+        typeof body.note === 'string' && body.note.trim().length > 0 ? body.note.trim() : null;
+
+      if (existingIdx !== -1) {
+        mockRatings[existingIdx] = {
+          ...mockRatings[existingIdx],
+          stars,
+          note,
+          updatedAt: new Date().toISOString(),
+        };
+      } else {
+        mockRatings.push({
+          id: `rating-${++mockRatingCounter}`,
+          playerId,
+          attributeKey: attrKey,
+          raterId: MOCK_USER.id,
+          stars,
+          note,
+          updatedAt: new Date().toISOString(),
+        });
+      }
+
+      return jsonResponse(buildMockProfile(playerId, MOCK_USER.id), 200);
+    }
+
+    const playerByIdMatch = path.match(/^\/api\/players\/([^/]+)$/);
+    if (playerByIdMatch && method === 'GET') {
+      if (!signedIn) return jsonResponse({ message: 'Unauthorized' }, 401);
+      const playerId = decodeURIComponent(playerByIdMatch[1]);
+      const profile = buildMockProfile(playerId, MOCK_USER.id);
+      if (!profile) return jsonResponse({ message: 'Player not found' }, 404);
+      return jsonResponse(profile, 200);
     }
 
     const joinMatch = path.match(/^\/api\/games\/([^/]+)\/teams\/([^/]+)\/join$/);
@@ -265,6 +598,13 @@ export function installDevMockFetch(): void {
 
           team.memberCount += 1;
           game.myTeamId = team.id;
+          if (!team.members.some((member) => member.id === MOCK_USER.id)) {
+            team.members.push({
+              id: MOCK_USER.id,
+              name: MOCK_USER.name,
+              image: mockPlayers[MOCK_USER.id]?.image ?? null,
+            });
+          }
 
           emitMockEvent(SOCKET_EVENTS.joinSucceeded, {
             requestId,
@@ -285,6 +625,9 @@ export function installDevMockFetch(): void {
       if (game && game.myTeamId) {
         const team = game.teams.find((t) => t.id === game.myTeamId);
         if (team && team.memberCount > 0) team.memberCount -= 1;
+        if (team) {
+          team.members = team.members.filter((member) => member.id !== MOCK_USER.id);
+        }
         game.myTeamId = null;
       }
       return new Response(null, { status: 204 });
