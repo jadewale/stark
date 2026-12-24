@@ -6,12 +6,19 @@ export const EVENTS = {
   userSignedUp: 'user/signed-up',
   /** A player asked to join a team. Processed one at a time per game by an Inngest function. */
   gameJoinRequested: 'game/join-requested',
+  /** Asks for a new-games digest run now. The 3-hourly schedule runs the same function without this event. */
+  digestRequested: 'games/digest-requested',
 } as const;
 
 export type EventName = (typeof EVENTS)[keyof typeof EVENTS];
 
+/** What started a digest run: the 3-hourly schedule or an admin. */
+export const DIGEST_TRIGGERS = ['admin', 'cron'] as const;
+export type DigestTrigger = (typeof DIGEST_TRIGGERS)[number];
+
 export type EventPayloads = {
   [EVENTS.userSignedUp]: { userId: string; email: string; name: string };
   [EVENTS.gameJoinRequested]: { requestId: string; userId: string; gameId: string; teamId: string };
+  [EVENTS.digestRequested]: { requestedBy: DigestTrigger };
 };
 
