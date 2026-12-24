@@ -11,7 +11,7 @@ import { CreateGameDto, teamColorField, teamNameField } from './games.dto';
 export class CreateGameBodyPipe implements PipeTransform {
   private readonly validation = new ValidationPipe(VALIDATION_OPTIONS);
 
-  transform(body: unknown): Promise<CreateGameDto> {
+  async transform(body: unknown): Promise<CreateGameDto> {
     const plain = isRecord(body) && !('teams' in body) ? slotsToTeams(body) : body;
     return this.validation.transform(plain, { type: 'body', metatype: CreateGameDto });
   }

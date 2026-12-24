@@ -1,4 +1,5 @@
 // Admin games API over HTTP. Every game created here is deleted in afterEach.
+import { JERSEY_COLOR_KEYS } from '@stark/shared';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { ADMIN_KEY_HEADER } from '../../src/auth/guards';
 import { freeSlot, hoursAfter } from '../helpers/factories';
@@ -102,5 +103,75 @@ describe('admin games API', () => {
     await t.http.delete(`/api/admin/games/${game.id}`).set(key()).expect(204);
     await t.http.get(`/api/admin/games/${game.id}`).set(key()).expect(404);
     await t.http.delete(`/api/admin/games/${game.id}`).set(key()).expect(404);
+  });
+});
+
+// Swagger posts these as forms: teams arrive as numbered slots (team1Name, team1JerseyColor, ...).
+describe('admin games API as a form', () => {
+  function slots(startsAt = freeSlot()) {
+    return {
+      name: 'Form 5s',
+      format: 'five_a_side',
+      startsAt: startsAt.toISOString(),
+      endsAt: hoursAfter(startsAt, 1).toISOString(),
+      maxSquadSize: '7',
+      team1Name: 'Reds',
+      team1JerseyColor: 'red',
+      team2Name: 'Blues',
+      team2JerseyColor: 'blue',
+      team3Name: '',
+      team3JerseyColor: '',
+    };
+  }
+  const postForm = (fields: Record<string, string>) => t.http.post('/api/admin/games').set(key()).type('form').send(fields);
+
+  it('POST creates a game, folding the slots into teams and ignoring blank ones', async () => {
+    const res = await postForm(slots()).expect(201);
+    created.push(res.body.id);
+    expect(res.body.maxSquadSize).toBe(7);
+    expect(res.body.teams.map((team: { jerseyColor: string }) => team.jerseyColor)).toEqual(['blue', 'red']);
+  });
+
+  it('POST 400s for an unknown colour and for a half-filled slot', async () => {
+    await postForm({ ...slots(), team1JerseyColor: 'pink' }).expect(400);
+    const res = await postForm({ ...slots(), team3Name: 'Yellows' }).expect(400);
+    expect(res.body.message).toBe('team3Name and team3JerseyColor must be given together');
+  });
+
+  it('POST 409s for a game within 2 hours of another', async () => {
+    const start = freeSlot();
+    const first = await postForm(slots(start)).expect(201);
+    created.push(first.body.id);
+    const res = await postForm(slots(hoursAfter(start, 1.5))).expect(409);
+    expect(res.body.conflictingGame.id).toBe(first.body.id);
+  });
+
+  it('PATCH accepts a form and coerces numbers', async () => {
+    const res = await postForm(slots()).expect(201);
+    created.push(res.body.id);
+    const patched = await t.http.patch(`/api/admin/games/${res.body.id}`).set(key()).type('form').send({ maxSquadSize: '9' }).expect(200);
+    expect(patched.body.maxSquadSize).toBe(9);
+  });
+
+  it('documents the create form first, with slots and colour dropdowns; JSON keeps teams', async () => {
+    const doc = (await t.http.get('/api/docs-json').expect(200)).body;
+    const content = doc.paths['/api/admin/games'].post.requestBody.content;
+    expect(Object.keys(content)).toEqual(['application/x-www-form-urlencoded', 'application/json']);
+    expect(content['application/x-www-form-urlencoded'].schema.$ref).toBe('#/components/schemas/CreateGameForm');
+    expect(content['application/json'].schema.$ref).toBe('#/components/schemas/CreateGameDto');
+    const form = doc.components.schemas.CreateGameForm;
+    expect(form.required).toEqual(expect.arrayContaining(['team1Name', 'team1JerseyColor', 'team2Name', 'team2JerseyColor']));
+    expect(form.properties).toHaveProperty('team6JerseyColor');
+    expect(form.properties).not.toHaveProperty('team7Name');
+    expect(form.properties).not.toHaveProperty('teams');
+    expect(doc.components.schemas.JerseyColor.enum).toEqual(JERSEY_COLOR_KEYS);
+  });
+});
+
+describe('GET /api/meta/jersey-colors', () => {
+  it('serves the palette without auth', async () => {
+    const res = await t.http.get('/api/meta/jersey-colors').expect(200);
+    expect(res.body.map((c: { key: string }) => c.key)).toEqual(JERSEY_COLOR_KEYS);
+    expect(res.body[0]).toEqual({ key: 'red', label: 'Red', hex: expect.stringMatching(/^#[0-9A-F]{6}$/) });
   });
 });
