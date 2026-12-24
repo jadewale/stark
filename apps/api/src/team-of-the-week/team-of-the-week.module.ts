@@ -21,7 +21,7 @@ import { TEAM_SELECTOR, type TeamSelector } from './team-selector';
     AdminKeyGuard,
     SessionGuard,
     { provide: TEAM_OF_THE_WEEK_REPOSITORY, useClass: DrizzleTeamOfTheWeekRepository },
-    { provide: TEAM_SELECTOR, useClass: OpenAITeamSelector },
+    { provide: TEAM_SELECTOR, useFactory: () => new OpenAITeamSelector() },
   ],
 })
 export class TeamOfTheWeekModule implements OnModuleInit {

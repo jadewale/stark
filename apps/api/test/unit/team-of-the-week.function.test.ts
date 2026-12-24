@@ -1,5 +1,6 @@
 import { EVENTS } from '@stark/shared';
 import { NonRetriableError } from 'inngest';
+import OpenAI from 'openai';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { sendEvent } from '../../src/inngest/client';
 import { OpenAITeamSelector } from '../../src/team-of-the-week/openai-team-selector';
@@ -123,8 +124,38 @@ describe('TeamOfTheWeekService.request', () => {
 
 describe('OpenAITeamSelector', () => {
   it('fails without retries when OPENAI_API_KEY is not set', async () => {
-    const err = await new OpenAITeamSelector().select({ weekStart: WEEK, format: 'five_a_side', teamSize: 5, formations: ['1-2-1-1'], candidates: [] }).catch((e) => e);
+    const err = await new OpenAITeamSelector({ model: 'gpt-test' }).select({ weekStart: WEEK, format: 'five_a_side', teamSize: 5, formations: ['1-2-1-1'], candidates: [] }).catch((e) => e);
     expect(err).toBeInstanceOf(NonRetriableError);
     expect(err.message).toMatch(/OPENAI_API_KEY is not set/);
+  });
+
+  const input = { weekStart: WEEK, format: 'five_a_side' as const, teamSize: 5, formations: ['1-2-1-1'], candidates: [] };
+  const failingWith = (status: number) =>
+    new OpenAITeamSelector(
+      { apiKey: 'sk-test', model: 'gpt-test' },
+      { responses: { parse: () => Promise.reject(OpenAI.APIError.generate(status, { message: 'nope' }, 'nope', new Headers())) } } as never,
+    );
+
+  it('fails without retries when the project has no access to the model', async () => {
+    const err = await failingWith(403).select(input).catch((e) => e);
+    expect(err).toBeInstanceOf(NonRetriableError);
+    expect(err.message).toMatch(/OpenAI rejected the request for gpt-test/);
+  });
+
+  it('lets Inngest retry rate limits and server errors', async () => {
+    for (const status of [429, 500]) {
+      const err = await failingWith(status).select(input).catch((e) => e);
+      expect(err).not.toBeInstanceOf(NonRetriableError);
+      expect(err).toBeInstanceOf(OpenAI.APIError);
+    }
+  });
+
+  it('returns the parsed team and the model that answered', async () => {
+    const parsed = { formation: '1-2-1-1', players: [], summary: 's' };
+    const selector = new OpenAITeamSelector(
+      { apiKey: 'sk-test', model: 'gpt-test' },
+      { responses: { parse: async () => ({ output_parsed: parsed, model: 'gpt-test-2026', status: 'completed' }) } } as never,
+    );
+    await expect(selector.select(input)).resolves.toEqual({ output: parsed, model: 'gpt-test-2026' });
   });
 });
