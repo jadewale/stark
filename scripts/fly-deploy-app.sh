@@ -23,7 +23,9 @@ retry=(--retry 10 --retry-all-errors --retry-delay 6)
 
 # Tell Inngest Cloud about the new build's functions.
 if [ "$app" = api ]; then
-  curl -fsS "${retry[@]}" -X PUT "$url/api/inngest" && echo
+  curl -fsS "${retry[@]}" -X PUT "$url/api/inngest"
+  echo
 fi
 
-curl -fsS "${retry[@]}" "$url/api/health" && echo
+curl -fsS "${retry[@]}" "$url/api/health"
+echo
