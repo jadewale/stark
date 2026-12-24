@@ -12,11 +12,14 @@ import { HealthController } from './health/health.controller';
 import { DrizzleHealthRepository, HEALTH_REPOSITORY } from './health/health.repository';
 import { inngest } from './inngest/client';
 import { functions } from './inngest/functions';
+import { MetaController } from './meta/meta.controller';
+import { useFormSchemas } from './swagger-forms';
+import { VALIDATION_OPTIONS } from './validation';
 import { RealtimeModule } from './realtime/realtime.module';
 
 @Module({
   imports: [AdminModule, RealtimeModule],
-  controllers: [HealthController],
+  controllers: [HealthController, MetaController],
   providers: [SessionGuard, AdminKeyGuard, { provide: HEALTH_REPOSITORY, useClass: DrizzleHealthRepository }],
 })
 export class AppModule {}
@@ -31,9 +34,11 @@ export async function createApp(options: { logger?: false } = {}): Promise<INest
   // Inngest step payloads can be large.
   http.use('/api/inngest', express.json({ limit: '10mb' }), serve({ client: inngest, functions }));
   http.use(express.json());
+  // Swagger's admin forms post application/x-www-form-urlencoded.
+  http.use(express.urlencoded({ extended: true }));
 
   app.setGlobalPrefix('api');
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
+  app.useGlobalPipes(new ValidationPipe(VALIDATION_OPTIONS));
   app.enableCors({ origin: config.webUrl, credentials: true });
 
   const doc = new DocumentBuilder()
@@ -42,6 +47,6 @@ export async function createApp(options: { logger?: false } = {}): Promise<INest
     .addApiKey({ type: 'apiKey', in: 'header', name: ADMIN_KEY_HEADER }, 'admin-key')
     .addCookieAuth('better-auth.session_token', { type: 'apiKey', in: 'cookie' }, 'session')
     .build();
-  SwaggerModule.setup('api/docs', app, () => SwaggerModule.createDocument(app, doc));
+  SwaggerModule.setup('api/docs', app, () => useFormSchemas(SwaggerModule.createDocument(app, doc)));
   return app;
 }

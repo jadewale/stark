@@ -13,8 +13,13 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { AdminKeyGuard } from '../auth/guards';
-import { CreateGameDto, GameDetailDto, GameSummaryDto, UpdateGameDto } from './games.dto';
+import { ApiFormOrJsonBody } from '../swagger-forms';
+import { CreateGameBodyPipe } from './create-game-body.pipe';
+import { CreateGameDto, CreateGameForm, GameDetailDto, GameSummaryDto, UpdateGameDto } from './games.dto';
 import { GamesService } from './games.service';
+
+/** An interface, not the class, so the global ValidationPipe leaves the body to CreateGameBodyPipe. */
+interface CreateGameCommand extends CreateGameDto {}
 
 const SLOT_CLASH = 'Another game starts within 2 hours of this slot. The body names the conflicting game.';
 
@@ -27,7 +32,11 @@ export class GamesController {
   constructor(private readonly games: GamesService) {}
 
   @Post()
-  @ApiOperation({ summary: 'Create a game and its teams' })
+  @ApiOperation({
+    summary: 'Create a game and its teams',
+    description: 'As a form, teams are numbered slots (team1Name, team1JerseyColor, ...). As JSON, a teams array.',
+  })
+  @ApiFormOrJsonBody(CreateGameForm)
   @ApiBody({
     type: CreateGameDto,
     examples: {
@@ -40,8 +49,8 @@ export class GamesController {
           endsAt: '2027-01-14T20:00:00.000Z',
           maxSquadSize: 7,
           teams: [
-            { name: 'Red Lions', jerseyColor: '#d32f2f' },
-            { name: 'Blue Sharks', jerseyColor: '#1976d2' },
+            { name: 'Red Lions', jerseyColor: 'red' },
+            { name: 'Blue Sharks', jerseyColor: 'blue' },
           ],
         },
       },
@@ -64,7 +73,7 @@ export class GamesController {
   @ApiCreatedResponse({ type: GameDetailDto })
   @ApiBadRequestResponse({ description: 'Invalid body, e.g. maxSquadSize below players per side or a slot in the past.' })
   @ApiConflictResponse({ description: `${SLOT_CLASH} Also when two teams share a name or colour.` })
-  create(@Body() dto: CreateGameDto) {
+  create(@Body(CreateGameBodyPipe) dto: CreateGameCommand) {
     return this.games.create(dto);
   }
 
@@ -85,6 +94,8 @@ export class GamesController {
 
   @Patch(':id')
   @ApiOperation({ summary: 'Rename, reschedule or resize a game', description: 'Format and teams are fixed once created.' })
+  @ApiFormOrJsonBody()
+  @ApiBody({ type: UpdateGameDto })
   @ApiOkResponse({ type: GameDetailDto })
   @ApiBadRequestResponse({ description: 'Invalid body, e.g. endsAt not after startsAt.' })
   @ApiNotFoundResponse()

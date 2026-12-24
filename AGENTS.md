@@ -10,6 +10,7 @@ These apply to every change, by people and by agents. `CLAUDE.md` points here.
 5. **One schema file per table** (or a tightly related group, like Better Auth's tables) in `apps/api/src/db/schema/`, re-exported from `schema/index.ts`. Never grow one large schema file. Each file exports its table and its row type.
 6. **Prove it works** against the running app before marking a PR ready, and list what you ran under "Checked".
 7. **Every PR adds or updates tests for what it changes.** Services and guards get unit tests with fake repositories or providers. Repositories get integration tests against `stark_test`. Endpoints get e2e tests. See [Testing](#testing).
+8. **Admin endpoints are form-first in Swagger.** Admin write endpoints accept a form (listed first) as well as JSON, with enums for fixed choices. Details under "Code structure (API)".
 
 ## Workflow
 - **Every change goes through a pull request.** `main` is protected; never push to it.
@@ -25,6 +26,7 @@ These apply to every change, by people and by agents. `CLAUDE.md` points here.
   - events: send through the typed `sendEvent` in `src/inngest/client.ts`
 - Business rules live in services. Controllers only map HTTP to services. Database constraints are the final guard (e.g. `games_two_hours_apart`), and services translate their errors into clear HTTP responses.
 - Shared contracts (event names and payloads, game rules, API response types) live in `packages/shared`.
+- **Admin endpoints are form-first in Swagger.** Every admin write endpoint accepts `application/x-www-form-urlencoded`, listed first, as well as JSON, so Swagger shows fields instead of a JSON editor. Use `@ApiFormOrJsonBody()` from `src/swagger-forms.ts`. Fixed choices are enums with an `enumName`, so they render as dropdowns, with values from `@stark/shared`. Numbers declare `minimum` and `maximum` (and say them in the description, since the form doesn't show them), dates use `format: 'date-time'` with an example, and every field has a short description. A list of objects becomes numbered slots in the form shape (`team1Name`, `team1JerseyColor`, ...), passed as `@ApiFormOrJsonBody(FormClass)`, with a pipe that folds them back. Not parallel arrays: Swagger UI renders an enum array as one multi-select, which returns values in option order and breaks the pairing.
 
 ## Database
 - Schema lives in `apps/api/src/db/schema/`: `auth.ts`, `games.ts`, `teams.ts`, `team-members.ts`, and shared columns in `columns.ts`. Add a new file for a new table and export it from `index.ts`.
