@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { GAME_FORMATS, type GameFormat, type GameView, type TeamView } from '@stark/shared';
+import { GAME_FORMATS, type GameFormat, type GameView, type JoinRequestAccepted, type TeamView } from '@stark/shared';
 
 export class TeamViewDto implements TeamView {
   @ApiProperty({ format: 'uuid' }) id!: string;
@@ -17,4 +17,9 @@ export class GameViewDto implements GameView {
   @ApiProperty({ format: 'date-time' }) endsAt!: string;
   @ApiProperty({ type: [TeamViewDto] }) teams!: TeamViewDto[];
   @ApiProperty({ format: 'uuid', nullable: true, type: String }) myTeamId!: string | null;
+}
+
+export class JoinRequestAcceptedDto implements JoinRequestAccepted {
+  @ApiProperty({ format: 'uuid' }) requestId!: string;
+  @ApiProperty({ enum: ['queued'] }) status!: 'queued';
 }

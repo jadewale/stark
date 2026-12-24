@@ -1,13 +1,8 @@
-import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import type { GameView } from '@stark/shared';
-import { PLAYER_GAMES_REPOSITORY, type JoinOutcome, type PlayerGamesRepository } from './player-games.repository';
-
-const JOIN_ERRORS: Record<Exclude<JoinOutcome, 'joined'>, () => Error> = {
-  team_not_found: () => new NotFoundException('Team not found in this game'),
-  game_started: () => new ConflictException('Game has already started'),
-  team_full: () => new ConflictException('Team is full'),
-  already_on_team: () => new ConflictException('You are already on a team in this game'),
-};
+import { Inject, Injectable } from '@nestjs/common';
+import { EVENTS, type GameView, type JoinRequestAccepted } from '@stark/shared';
+import { randomUUID } from 'node:crypto';
+import { sendEvent } from '../inngest/client';
+import { PLAYER_GAMES_REPOSITORY, type PlayerGamesRepository } from './player-games.repository';
 
 @Injectable()
 export class GamesService {
@@ -17,9 +12,11 @@ export class GamesService {
     return this.repo.listUpcoming(userId);
   }
 
-  async join(userId: string, gameId: string, teamId: string): Promise<void> {
-    const outcome = await this.repo.join(userId, gameId, teamId);
-    if (outcome !== 'joined') throw JOIN_ERRORS[outcome]();
+  /** Queues the join; process-join-request decides it and tells the player over the socket. */
+  async requestJoin(userId: string, gameId: string, teamId: string): Promise<JoinRequestAccepted> {
+    const requestId = randomUUID();
+    await sendEvent(EVENTS.gameJoinRequested, { requestId, userId, gameId, teamId });
+    return { requestId, status: 'queued' };
   }
 
   leave(userId: string, gameId: string): Promise<void> {
