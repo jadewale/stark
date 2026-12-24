@@ -1,8 +1,8 @@
 import { Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
-import { ApiConflictResponse, ApiCookieAuth, ApiNoContentResponse, ApiNotFoundResponse, ApiOkResponse, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
+import { ApiAcceptedResponse, ApiCookieAuth, ApiNoContentResponse, ApiOkResponse, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import type { User } from 'better-auth';
 import { CurrentUser, SessionGuard } from '../auth/guards';
-import { GameViewDto } from './games.dto';
+import { GameViewDto, JoinRequestAcceptedDto } from './games.dto';
 import { GamesService } from './games.service';
 
 @ApiTags('games')
@@ -20,16 +20,17 @@ export class GamesController {
   }
 
   @Post(':gameId/teams/:teamId/join')
-  @HttpCode(204)
-  @ApiNoContentResponse({ description: 'Joined' })
-  @ApiNotFoundResponse({ description: 'Team not found in this game' })
-  @ApiConflictResponse({ description: 'Team is full, game has started, or you are already on a team in this game' })
+  @HttpCode(202)
+  @ApiAcceptedResponse({
+    type: JoinRequestAcceptedDto,
+    description: 'Queued. The result arrives over the socket as game.join.succeeded or game.join.failed, with this requestId.',
+  })
   join(
     @CurrentUser() user: User,
     @Param('gameId', ParseUUIDPipe) gameId: string,
     @Param('teamId', ParseUUIDPipe) teamId: string,
-  ): Promise<void> {
-    return this.games.join(user.id, gameId, teamId);
+  ): Promise<JoinRequestAcceptedDto> {
+    return this.games.requestJoin(user.id, gameId, teamId);
   }
 
   @Delete(':gameId/membership')

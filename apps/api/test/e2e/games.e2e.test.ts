@@ -1,10 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import { inArray } from 'drizzle-orm';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { EVENTS } from '@stark/shared';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { db, schema } from '../../src/db';
-import { insertGameWithTeams, insertMember, insertUser } from '../helpers/factories';
+import { sendEvent } from '../../src/inngest/client';
+import { insertGameWithTeams, insertMember } from '../helpers/factories';
 import { signIn } from '../helpers/session';
 import { createTestApp } from '../helpers/test-app';
+
+// The join itself runs in Inngest (unit-tested in process-join-request, and live in test/live/join-queue.mjs);
+// here the endpoint only has to queue it.
+vi.mock('../../src/inngest/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/inngest/client')>()),
+  sendEvent: vi.fn(),
+}));
 
 describe('player games endpoints', () => {
   let t: Awaited<ReturnType<typeof createTestApp>>;
@@ -15,6 +24,7 @@ describe('player games endpoints', () => {
   });
   afterAll(() => t.app.close());
   afterEach(async () => {
+    vi.mocked(sendEvent).mockReset();
     if (created.games.length) await db.delete(schema.games).where(inArray(schema.games.id, created.games));
     if (created.users.length) await db.delete(schema.user).where(inArray(schema.user.id, created.users));
     created.games = [];
@@ -39,41 +49,35 @@ describe('player games endpoints', () => {
     await t.http.delete(`/api/games/${randomUUID()}/membership`).expect(401);
   });
 
-  it('lists the game, joins a team, and shows it as mine', async () => {
-    const { reds, join, mine } = await setup();
+  it('lists the game with team fill and my team', async () => {
+    const { user, game, reds, mine } = await setup();
     expect((await mine()).myTeamId).toBeNull();
 
-    await join(reds.id).expect(204);
-    const game = await mine();
-    expect(game.myTeamId).toBe(reds.id);
-    expect(game.teams.find((team: { id: string }) => team.id === reds.id).memberCount).toBe(1);
+    await insertMember(db, { gameId: game.id, teamId: reds.id, userId: user.id });
+    const listed = await mine();
+    expect(listed.myTeamId).toBe(reds.id);
+    expect(listed.teams.map((team: { name: string; memberCount: number }) => [team.name, team.memberCount])).toEqual([
+      ['Blues', 0],
+      ['Reds', 1],
+    ]);
   });
 
-  it('answers 409 for a second team in the same game', async () => {
-    const { reds, blues, join } = await setup();
-    await join(reds.id).expect(204);
-    const res = await join(blues.id).expect(409);
-    expect(res.body.message).toBe('You are already on a team in this game');
-  });
+  it('answers 202 for a join and queues it for process-join-request', async () => {
+    const { user, game, reds, join } = await setup();
+    const res = await join(reds.id).expect(202);
 
-  it('answers 409 when the team is full', async () => {
-    const { game, reds, join } = await setup({ maxSquadSize: 5 });
-    for (let i = 0; i < 5; i++) {
-      const filler = await insertUser(db);
-      created.users.push(filler.id);
-      await insertMember(db, { gameId: game.id, teamId: reds.id, userId: filler.id });
-    }
-    expect((await join(reds.id).expect(409)).body.message).toBe('Team is full');
-  });
-
-  it('answers 404 for a team that is not in the game', async () => {
-    const { join } = await setup();
-    expect((await join(randomUUID()).expect(404)).body.message).toBe('Team not found in this game');
+    expect(res.body).toEqual({ requestId: expect.any(String), status: 'queued' });
+    expect(sendEvent).toHaveBeenCalledWith(EVENTS.gameJoinRequested, {
+      requestId: res.body.requestId,
+      userId: user.id,
+      gameId: game.id,
+      teamId: reds.id,
+    });
   });
 
   it('leaves, and leaving again is still 204', async () => {
-    const { game, reds, cookie, join, mine } = await setup();
-    await join(reds.id).expect(204);
+    const { user, game, reds, cookie, mine } = await setup();
+    await insertMember(db, { gameId: game.id, teamId: reds.id, userId: user.id });
     await t.http.delete(`/api/games/${game.id}/membership`).set('cookie', cookie).expect(204);
     await t.http.delete(`/api/games/${game.id}/membership`).set('cookie', cookie).expect(204);
     expect((await mine()).myTeamId).toBeNull();
@@ -82,5 +86,6 @@ describe('player games endpoints', () => {
   it('answers 400 for a malformed id', async () => {
     const { game, cookie } = await setup();
     await t.http.post(`/api/games/${game.id}/teams/not-a-uuid/join`).set('cookie', cookie).expect(400);
+    expect(sendEvent).not.toHaveBeenCalled();
   });
 });

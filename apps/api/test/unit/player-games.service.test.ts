@@ -1,13 +1,16 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
-import { beforeEach, describe, expect, it } from 'vitest';
-import type { JoinOutcome } from '../../src/games/player-games.repository';
+import { EVENTS } from '@stark/shared';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GamesService } from '../../src/games/games.service';
+import { sendEvent } from '../../src/inngest/client';
 import { FakePlayerGamesRepository } from '../helpers/fake-player-games-repository';
+
+vi.mock('../../src/inngest/client', () => ({ sendEvent: vi.fn() }));
 
 describe('GamesService', () => {
   let repo: FakePlayerGamesRepository;
   let service: GamesService;
   beforeEach(() => {
+    vi.mocked(sendEvent).mockReset();
     repo = new FakePlayerGamesRepository();
     service = new GamesService(repo);
   });
@@ -18,22 +21,22 @@ describe('GamesService', () => {
     expect(repo.calls).toEqual([{ method: 'listUpcoming', args: ['u1'] }]);
   });
 
-  it('resolves when the repository reports joined', async () => {
-    await expect(service.join('u1', 'g1', 't1')).resolves.toBeUndefined();
-    expect(repo.calls).toEqual([{ method: 'join', args: ['u1', 'g1', 't1'] }]);
+  it('queues a join request and returns its id without touching the repository', async () => {
+    const accepted = await service.requestJoin('u1', 'g1', 't1');
+
+    expect(accepted).toEqual({ requestId: expect.any(String), status: 'queued' });
+    expect(sendEvent).toHaveBeenCalledWith(EVENTS.gameJoinRequested, {
+      requestId: accepted.requestId,
+      userId: 'u1',
+      gameId: 'g1',
+      teamId: 't1',
+    });
+    expect(repo.calls).toEqual([]);
   });
 
-  const failures: [JoinOutcome, new (...args: never[]) => Error, string][] = [
-    ['team_not_found', NotFoundException, 'Team not found in this game'],
-    ['game_started', ConflictException, 'Game has already started'],
-    ['team_full', ConflictException, 'Team is full'],
-    ['already_on_team', ConflictException, 'You are already on a team in this game'],
-  ];
-  it.each(failures)('turns %s into %s "%s"', async (outcome, type, message) => {
-    repo.joinOutcome = outcome;
-    const error = await service.join('u1', 'g1', 't1').catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(type);
-    expect((error as Error).message).toBe(message);
+  it('gives every request its own id', async () => {
+    const [a, b] = await Promise.all([service.requestJoin('u1', 'g1', 't1'), service.requestJoin('u1', 'g1', 't1')]);
+    expect(a.requestId).not.toBe(b.requestId);
   });
 
   it('leaves through the repository', async () => {

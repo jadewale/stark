@@ -11,7 +11,10 @@ export type JoinOutcome = 'joined' | 'team_not_found' | 'game_started' | 'team_f
 export interface PlayerGamesRepository {
   /** Games that haven't started, soonest first, with team fill and the user's team. */
   listUpcoming(userId: string): Promise<GameView[]>;
-  /** Adds the user to the team unless it's full, started, or they're already on a team in this game. */
+  /**
+   * Adds the user to the team unless it's full, started, or they're already on another team in this game.
+   * Idempotent: joining the team you're already on returns 'joined', so a retried job reports the truth.
+   */
   join(userId: string, gameId: string, teamId: string): Promise<JoinOutcome>;
   /** Removes the user from whichever team they're on in this game. No-op if none. */
   leave(userId: string, gameId: string): Promise<void>;
@@ -71,6 +74,12 @@ export class DrizzlePlayerGamesRepository implements PlayerGamesRepository {
         if (!team) return 'team_not_found';
         if (team.startsAt <= new Date()) return 'game_started';
 
+        const [current] = await tx
+          .select({ teamId: teamMembers.teamId })
+          .from(teamMembers)
+          .where(and(eq(teamMembers.gameId, gameId), eq(teamMembers.userId, userId)));
+        if (current) return current.teamId === teamId ? 'joined' : 'already_on_team';
+
         const [{ members }] = await tx.select({ members: count() }).from(teamMembers).where(eq(teamMembers.teamId, teamId));
         if (members >= team.maxSquadSize) return 'team_full';
 
@@ -78,6 +87,7 @@ export class DrizzlePlayerGamesRepository implements PlayerGamesRepository {
         return 'joined';
       });
     } catch (err) {
+      // The same user's requests raced past the membership check; the unique constraint caught the second.
       const pg = pgError(err);
       if (pg?.code === '23505' && pg.constraint === ONE_TEAM_PER_GAME) return 'already_on_team';
       throw err;
