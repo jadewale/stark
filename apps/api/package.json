@@ -41,6 +41,7 @@
     "@types/pg": "^8.23.1",
     "@types/supertest": "7.2.1",
     "drizzle-kit": "0.31.11",
+    "socket.io-client": "4.8.1",
     "supertest": "7.3.2",
     "typescript": "^7.1.2",
     "unplugin-swc": "2.0.0",
