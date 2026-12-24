@@ -6,6 +6,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { toNodeHandler } from 'better-auth/node';
 import express from 'express';
 import { serve } from 'inngest/express';
+import { AdminModule } from './admin/admin.module';
 import { auth } from './auth/auth';
 import { ADMIN_KEY_HEADER, AdminKeyGuard, SessionGuard } from './auth/guards';
 import { DrizzleHealthRepository, HEALTH_REPOSITORY, HealthRepository } from './health/health.repository';
@@ -31,6 +32,7 @@ class HealthController {
 }
 
 @Module({
+  imports: [AdminModule],
   controllers: [HealthController],
   providers: [SessionGuard, AdminKeyGuard, { provide: HEALTH_REPOSITORY, useClass: DrizzleHealthRepository }],
 })
