@@ -12,9 +12,10 @@ import { HealthController } from './health/health.controller';
 import { DrizzleHealthRepository, HEALTH_REPOSITORY } from './health/health.repository';
 import { inngest } from './inngest/client';
 import { functions } from './inngest/functions';
+import { RealtimeModule } from './realtime/realtime.module';
 
 @Module({
-  imports: [AdminModule],
+  imports: [AdminModule, RealtimeModule],
   controllers: [HealthController],
   providers: [SessionGuard, AdminKeyGuard, { provide: HEALTH_REPOSITORY, useClass: DrizzleHealthRepository }],
 })
