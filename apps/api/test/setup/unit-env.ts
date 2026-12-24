@@ -10,4 +10,8 @@ Object.assign(process.env, {
   GOOGLE_CLIENT_ID: 'unit',
   GOOGLE_CLIENT_SECRET: 'unit',
   RESEND_API_KEY: 're_unit',
+  CLOUDINARY_CLOUD_NAME: 'unit-cloud',
+  CLOUDINARY_API_KEY: 'unit-key',
+  CLOUDINARY_API_SECRET: 'unit-secret',
+  CLOUDINARY_FOLDER: 'unit',
 });
