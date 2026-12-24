@@ -36,3 +36,7 @@ export type JerseyColorOption = {
 
 /** One team per colour. */
 export const MAX_TEAMS_PER_GAME = JERSEY_COLOR_KEYS.length;
+
+export function isJerseyColor(value: string): value is JerseyColor {
+  return value in JERSEY_COLORS;
+}

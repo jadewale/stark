@@ -7,3 +7,6 @@ export * from './teams';
 export * from './team-members';
 export * from './player-ratings';
 export * from './mcp-tokens';
+export * from './game-results';
+export * from './team-scores';
+export * from './player-match-stats';

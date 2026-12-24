@@ -20,9 +20,10 @@ import { PlayersModule } from './players/players.module';
 import { useFormSchemas } from './swagger-forms';
 import { VALIDATION_OPTIONS } from './validation';
 import { RealtimeModule } from './realtime/realtime.module';
+import { ResultsModule } from './results/results.module';
 
 @Module({
-  imports: [AdminModule, GamesModule, McpModule, NotificationsModule, PlayersModule, RealtimeModule],
+  imports: [AdminModule, GamesModule, McpModule, NotificationsModule, PlayersModule, RealtimeModule, ResultsModule],
   controllers: [HealthController, MetaController],
   providers: [SessionGuard, AdminKeyGuard, { provide: HEALTH_REPOSITORY, useClass: DrizzleHealthRepository }],
 })
