@@ -19,6 +19,10 @@ const placeholders: Record<string, string> = {
   GOOGLE_CLIENT_ID: 'test',
   GOOGLE_CLIENT_SECRET: 'test',
   RESEND_API_KEY: 're_test',
+  CLOUDINARY_CLOUD_NAME: 'test-cloud',
+  CLOUDINARY_API_KEY: 'test-key',
+  CLOUDINARY_API_SECRET: 'test-secret',
+  CLOUDINARY_FOLDER: 'test',
   INNGEST_DEV: '1',
 };
 for (const [name, value] of Object.entries(placeholders)) process.env[name] ??= value;
