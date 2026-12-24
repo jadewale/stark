@@ -1,17 +1,18 @@
 'use client';
 
+import { JERSEY_COLORS, type GameView, type TeamView } from '@stark/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertCircleIcon, CalendarX2Icon, Loader2Icon, RefreshCwIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { isApiError } from '@/lib/api';
 import { signOut, useSession } from '@/lib/auth-client';
-import type { GameView, TeamView } from '@/lib/contracts';
+import { toJerseyColorPalette } from '@/lib/contracts';
 import { buildSignInUrl } from '@/lib/navigation';
-import { queryKeys, useGames, useJoinTeam, useLeaveGame } from '@/lib/queries';
+import { queryKeys, useGames, useJerseyColors, useJoinTeam, useLeaveGame } from '@/lib/queries';
 import { useRealtime } from '@/lib/use-realtime';
 import { cn } from '@/lib/utils';
 import { GameCard } from './game-card';
@@ -59,6 +60,11 @@ export function GamesPageClient() {
   }, [sessionPending, session, redirectToSignIn]);
 
   const gamesQuery = useGames({ enabled: Boolean(session) });
+  const jerseyColorsQuery = useJerseyColors({ enabled: Boolean(session) });
+  const jerseyPalette = useMemo(
+    () => (jerseyColorsQuery.data ? toJerseyColorPalette(jerseyColorsQuery.data) : JERSEY_COLORS),
+    [jerseyColorsQuery.data],
+  );
   const joinTeamMutation = useJoinTeam();
   const leaveGameMutation = useLeaveGame();
 
@@ -249,6 +255,7 @@ export function GamesPageClient() {
                 game={game}
                 pendingTeamId={pendingJoinsByGame[game.id] ?? null}
                 leaving={Boolean(leavingByGame[game.id])}
+                jerseyPalette={jerseyPalette}
                 onJoin={handleJoin}
                 onLeave={handleLeave}
               />

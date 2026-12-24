@@ -1,8 +1,8 @@
 import { Controller, Get } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiProperty, ApiTags } from '@nestjs/swagger';
-import { JERSEY_COLOR_KEYS, JERSEY_COLORS, JerseyColor } from '@stark/shared';
+import { JERSEY_COLOR_KEYS, JERSEY_COLORS, JerseyColor, type JerseyColorOption } from '@stark/shared';
 
-class JerseyColorDto {
+class JerseyColorDto implements JerseyColorOption {
   @ApiProperty({ enum: JERSEY_COLOR_KEYS, enumName: 'JerseyColor', example: 'red' })
   key!: JerseyColor;
   @ApiProperty({ example: 'Red' }) label!: string;

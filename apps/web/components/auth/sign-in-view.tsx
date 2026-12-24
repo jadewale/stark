@@ -1,5 +1,6 @@
 'use client';
 
+import type { JerseyColor } from '@stark/shared';
 import { CalendarIcon, ClockIcon, Loader2Icon, MailCheckIcon } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -7,6 +8,7 @@ import { toast } from 'sonner';
 import { z } from 'zod';
 import { StarkLogo } from '@/components/brand/stark-logo';
 import { EmailField, Form, SubmitButton, useZodForm } from '@/components/form';
+import { JerseySwatch } from '@/components/games/jersey-swatch';
 import { ThemeToggle } from '@/components/theme/theme-toggle';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -19,10 +21,10 @@ const emailSchema = z.object({
   email: z.email('Enter a valid email address'),
 });
 
-const PREVIEW_TEAMS = [
+const PREVIEW_TEAMS: readonly { name: string; jerseyColor: JerseyColor; members: number; max: number }[] = [
   { name: 'Emerald XI', jerseyColor: 'green', members: 4, max: 5 },
-  { name: 'Cobalt FC', jerseyColor: 'sky', members: 3, max: 5 },
-] as const;
+  { name: 'Cobalt FC', jerseyColor: 'blue', members: 3, max: 5 },
+];
 
 function GoogleIcon() {
   return (
@@ -190,11 +192,7 @@ export function SignInView() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex min-w-0 items-center gap-2">
-                        <span
-                          aria-hidden
-                          className="size-3.5 shrink-0 rounded-sm border border-foreground/15"
-                          style={{ backgroundColor: jersey.hex }}
-                        />
+                        <JerseySwatch jerseyColor={team.jerseyColor} size="sm" decorative />
                         <span className="truncate text-sm font-medium text-foreground">{team.name}</span>
                       </span>
                       <span className="shrink-0 text-xs font-semibold tabular-nums text-muted-foreground">

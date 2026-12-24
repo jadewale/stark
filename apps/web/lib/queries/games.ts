@@ -1,8 +1,8 @@
 'use client';
 
+import type { GameView } from '@stark/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { gamesApi, type ApiError, type JoinTeamResult } from '@/lib/api';
-import type { GameView } from '@/lib/contracts';
 import { queryKeys } from './keys';
 
 export interface UseGamesOptions {
