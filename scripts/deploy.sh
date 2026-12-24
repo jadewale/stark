@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Deploy both apps to Fly from the repo root. Usage: ./scripts/deploy.sh [api|web]
+# Merges to main deploy automatically (.github/workflows/deploy.yml); this is for manual deploys.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -13,15 +14,9 @@ deploy() {
   if [ "$app" = api ] && [ -f apps/api/.env.production ]; then
     grep -vE '^\s*(#|$)' apps/api/.env.production | fly secrets import --stage -a "$name"
   fi
-  # Context "." is the repo root so the build can see the workspace and lockfile.
-  fly deploy . --config "apps/$app/fly.toml" --dockerfile "apps/$app/Dockerfile" --ha=false
-  # Tell Inngest Cloud about the new build's functions.
-  if [ "$app" = api ]; then curl -fsS -X PUT https://stark-test-api.fly.dev/api/inngest && echo; fi
+  ./scripts/fly-deploy-app.sh "$app"
 }
 
 for app in "${@:-api web}"; do
   for a in $app; do deploy "$a"; done
 done
-
-curl -fsS https://stark-test-api.fly.dev/api/health && echo
-curl -fsS https://stark-test-web.fly.dev/api/health && echo

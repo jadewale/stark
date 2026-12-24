@@ -1,0 +1,38 @@
+name: Deploy
+
+# Deploys main to Fly after CI passes on it. Run manually from the Actions tab or with
+# `gh workflow run deploy.yml --ref <branch>`.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+# Deploys queue behind each other and never overlap or cancel mid-release.
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # workflow_run: the commit CI passed. workflow_dispatch: the chosen ref.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
+      # The API goes first: its release_command migrates the database before the web app needs it.
+      - name: Deploy API
+        run: ./scripts/fly-deploy-app.sh api
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_API }}
+      - name: Deploy web
+        run: ./scripts/fly-deploy-app.sh web
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_WEB }}
