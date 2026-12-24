@@ -2,10 +2,12 @@
 
 import { Loader2Icon, LogOutIcon } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { StarkLogo } from '@/components/brand/stark-logo';
+import { PlayerAvatar } from '@/components/profile/player-avatar';
 import { ThemeToggle } from '@/components/theme/theme-toggle';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
 export interface HeaderUser {
   name?: string | null;
@@ -13,15 +15,10 @@ export interface HeaderUser {
   image?: string | null;
 }
 
-function getInitials(name?: string | null, email?: string | null): string {
-  const source = (name ?? '').trim() || (email ?? '').trim();
-  if (!source) return 'P';
-  const parts = source.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-  }
-  return source.slice(0, 2).toUpperCase();
-}
+const NAV_LINKS = [
+  { href: '/games', label: 'Games' },
+  { href: '/profile', label: 'Profile' },
+] as const;
 
 export function GamesHeader({
   user,
@@ -32,43 +29,60 @@ export function GamesHeader({
   onSignOut: () => void;
   signingOut: boolean;
 }) {
-  const [avatarFailed, setAvatarFailed] = useState(false);
+  const pathname = usePathname();
   const displayName = user.name?.trim() || user.email?.trim() || 'Player';
-  const showImage = Boolean(user.image) && !avatarFailed;
 
   return (
     <header className="sticky top-0 z-30 border-b border-border/80 bg-background/85 backdrop-blur-md">
       <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-        <Link
-          href="/games"
-          className="rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        >
-          <StarkLogo size="sm" />
-        </Link>
+        <div className="flex items-center gap-4 sm:gap-6">
+          <Link
+            href="/games"
+            className="rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >
+            <StarkLogo size="sm" />
+          </Link>
+
+          <nav aria-label="Main navigation" className="flex items-center gap-1">
+            {NAV_LINKS.map((item) => {
+              const active =
+                pathname === item.href ||
+                (item.href === '/games' && pathname?.startsWith('/games/'));
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? 'page' : undefined}
+                  className={cn(
+                    'rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                    active
+                      ? 'bg-secondary text-foreground'
+                      : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+                  )}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
 
         <div className="flex items-center gap-2 sm:gap-3">
-          <div className="flex items-center gap-2.5 rounded-full border border-border/80 bg-card/80 py-1 pr-3 pl-1">
-            {showImage ? (
-              // eslint-disable-next-line @next/next/no-img-element -- external Google/OAuth avatar URL
-              <img
-                src={user.image!}
-                alt={displayName}
-                referrerPolicy="no-referrer"
-                onError={() => setAvatarFailed(true)}
-                className="size-7 rounded-full object-cover"
-              />
-            ) : (
-              <span
-                aria-hidden
-                className="inline-flex size-7 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary"
-              >
-                {getInitials(user.name, user.email)}
-              </span>
-            )}
+          <Link
+            href="/profile"
+            aria-label={`Your profile (${displayName})`}
+            className="flex items-center gap-2.5 rounded-full border border-border/80 bg-card/80 py-1 pr-1 pl-1 transition-colors outline-none hover:border-border hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:pr-3"
+          >
+            <PlayerAvatar
+              name={user.name}
+              email={user.email}
+              image={user.image}
+              size="sm"
+            />
             <span className="hidden max-w-40 truncate text-sm font-medium text-foreground sm:inline">
               {displayName}
             </span>
-          </div>
+          </Link>
 
           <ThemeToggle />
 
@@ -79,7 +93,11 @@ export function GamesHeader({
             disabled={signingOut}
             onClick={onSignOut}
           >
-            {signingOut ? <Loader2Icon className="animate-spin" aria-hidden /> : <LogOutIcon aria-hidden />}
+            {signingOut ? (
+              <Loader2Icon className="animate-spin" aria-hidden />
+            ) : (
+              <LogOutIcon aria-hidden />
+            )}
             <span className="hidden sm:inline">{signingOut ? 'Signing out…' : 'Sign out'}</span>
             <span className="sr-only sm:hidden">Sign out</span>
           </Button>
