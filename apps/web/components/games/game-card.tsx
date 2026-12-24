@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { resolveJerseyColor, type JerseyColorPalette } from '@/lib/contracts';
 import { cn } from '@/lib/utils';
+import { AddToCalendarMenu } from './add-to-calendar-menu';
 import { isWhiteJerseyHex, JerseySwatch } from './jersey-swatch';
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
@@ -89,9 +90,12 @@ export function GameCard({
             </div>
           </div>
 
-          <span className="rounded-full border border-border bg-secondary px-2.5 py-0.5 text-xs font-medium text-secondary-foreground">
-            {formatLabel}
-          </span>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {isAlreadyPlaying && <AddToCalendarMenu game={game} />}
+            <span className="rounded-full border border-border bg-secondary px-2.5 py-0.5 text-xs font-medium text-secondary-foreground">
+              {formatLabel}
+            </span>
+          </div>
         </div>
       </CardHeader>
 
