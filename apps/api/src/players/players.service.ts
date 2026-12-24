@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { AttributeKey, AttributeRating, AvatarUploadSignature, PlayerProfile, StarRating } from '@stark/shared';
 import { IMAGE_STORAGE, type ImageStorage } from '../images/image-storage';
-import { PLAYERS_REPOSITORY, type PlayersRepository } from './players.repository';
+import { PLAYERS_REPOSITORY, type PlayerAccount, type PlayersRepository } from './players.repository';
 import { buildProfile } from './profile';
 
 /** A blank note is no note. Length is checked by the DTO. */
@@ -47,6 +47,18 @@ export class PlayersService {
     const owner = await this.repo.findRatingSubject(ratingId);
     if (!owner) throw new NotFoundException('Rating not found');
     throw new ForbiddenException('You can only clear notes on your own profile');
+  }
+
+  /** Every player's account. For admins only: it includes emails. */
+  accounts(): Promise<PlayerAccount[]> {
+    return this.repo.listAccounts();
+  }
+
+  /** A player's own account details. */
+  async account(id: string): Promise<PlayerAccount> {
+    const account = await this.repo.findAccount(id);
+    if (!account) throw new NotFoundException('Player not found');
+    return account;
   }
 
   avatarSignature(userId: string): AvatarUploadSignature {

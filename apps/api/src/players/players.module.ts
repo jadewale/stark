@@ -10,6 +10,7 @@ import { PlayersService } from './players.service';
 /** Player profiles, star ratings and avatars, for signed-in players. */
 @Module({
   controllers: [PlayersController],
+  exports: [PlayersService],
   providers: [
     PlayersService,
     SessionGuard,

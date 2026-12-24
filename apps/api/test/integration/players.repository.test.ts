@@ -133,4 +133,12 @@ describe('DrizzlePlayersRepository', () => {
     await repo.setImage(sam.id, 'https://example.test/new.png');
     expect((await repo.findPlayer(sam.id))!.image).toBe('https://example.test/new.png');
   });
+
+  it('reads account details, with email, one or all', async () => {
+    const sam = await player('Sam');
+    const account = { id: sam.id, name: 'Sam', image: null, email: sam.email, createdAt: sam.createdAt };
+    await expect(repo.findAccount(sam.id)).resolves.toEqual(account);
+    expect(await repo.listAccounts()).toContainEqual(account);
+    await expect(repo.findAccount(crypto.randomUUID())).resolves.toBeUndefined();
+  });
 });

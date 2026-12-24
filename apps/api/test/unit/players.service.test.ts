@@ -94,4 +94,12 @@ describe('PlayersService', () => {
     const profile = await service.setAvatar(sam.id, `https://images.test/avatars/${sam.id}.png`);
     expect(profile.image).toBe(`https://images.test/avatars/${sam.id}.png`);
   });
+
+  it('reads accounts for admins and for the player themselves', async () => {
+    const sam = repo.addPlayer('Sam');
+    const account = { ...sam, email: `${sam.id}@example.test`, createdAt: new Date(0) };
+    await expect(service.accounts()).resolves.toEqual([account]);
+    await expect(service.account(sam.id)).resolves.toEqual(account);
+    await expect(service.account(randomUUID())).rejects.toBeInstanceOf(NotFoundException);
+  });
 });

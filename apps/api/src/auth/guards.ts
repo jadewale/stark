@@ -29,9 +29,14 @@ export const ADMIN_KEY_HEADER = 'x-admin-key';
 @Injectable()
 export class AdminKeyGuard implements CanActivate {
   canActivate(ctx: ExecutionContext) {
-    const given = Buffer.from(String(ctx.switchToHttp().getRequest<Request>().headers[ADMIN_KEY_HEADER] ?? ''));
-    const expected = Buffer.from(config.adminApiKey);
-    if (given.length !== expected.length || !timingSafeEqual(given, expected)) throw new UnauthorizedException();
+    if (!isAdminKey(ctx.switchToHttp().getRequest<Request>().headers[ADMIN_KEY_HEADER])) throw new UnauthorizedException();
     return true;
   }
+}
+
+/** Timing-safe check of an x-admin-key header value against the configured key. */
+export function isAdminKey(header: string | string[] | undefined): boolean {
+  const given = Buffer.from(String(header ?? ''));
+  const expected = Buffer.from(config.adminApiKey);
+  return given.length === expected.length && timingSafeEqual(given, expected);
 }

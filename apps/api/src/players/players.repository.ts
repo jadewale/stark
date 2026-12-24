@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { and, count, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { AttributeKey, StarRating } from '@stark/shared';
 import { db, schema } from '../db';
 
@@ -8,6 +8,8 @@ const { playerRatings, user } = schema;
 export const PLAYERS_REPOSITORY = Symbol('PlayersRepository');
 
 export type Player = { id: string; name: string; image: string | null };
+/** A player with their account details, for admins and for the player themselves. */
+export type PlayerAccount = Player & { email: string; createdAt: Date };
 /** Average and count of one attribute's ratings, with the viewer's own rating of it. */
 export type AttributeStats = {
   attributeKey: string;
@@ -30,6 +32,9 @@ export type RatingInput = { raterId: string; subjectId: string; attributeKey: At
 /** Player profiles and their ratings. Stars outside 1–5 fail on player_ratings_stars_range. */
 export interface PlayersRepository {
   findPlayer(id: string): Promise<Player | undefined>;
+  findAccount(id: string): Promise<PlayerAccount | undefined>;
+  /** Every player's account, oldest first. */
+  listAccounts(): Promise<PlayerAccount[]>;
   /** One row per attribute someone has rated on `subjectId`. Attributes nobody rated are absent. */
   attributeStats(subjectId: string, viewerId: string): Promise<AttributeStats[]>;
   /** Attribute averages per subject, for many players at once. Subjects with no ratings are absent. */
@@ -47,11 +52,22 @@ export interface PlayersRepository {
   setImage(userId: string, url: string): Promise<void>;
 }
 
+const accountColumns = { id: user.id, name: user.name, image: user.image, email: user.email, createdAt: user.createdAt };
+
 @Injectable()
 export class DrizzlePlayersRepository implements PlayersRepository {
   async findPlayer(id: string) {
     const [row] = await db.select({ id: user.id, name: user.name, image: user.image }).from(user).where(eq(user.id, id));
     return row;
+  }
+
+  async findAccount(id: string) {
+    const [row] = await db.select(accountColumns).from(user).where(eq(user.id, id));
+    return row;
+  }
+
+  listAccounts() {
+    return db.select(accountColumns).from(user).orderBy(asc(user.createdAt), asc(user.id));
   }
 
   async attributeStats(subjectId: string, viewerId: string) {

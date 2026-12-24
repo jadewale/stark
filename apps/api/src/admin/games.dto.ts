@@ -31,7 +31,7 @@ export const MAX_SQUAD_SIZE = 30;
 const FORMATS = Object.keys(GAME_FORMATS) as GameFormat[];
 const FORMAT_HELP = FORMATS.map((f) => `${f} (${GAME_FORMATS[f].label})`).join(', ');
 const COLOR_HELP = JERSEY_COLOR_KEYS.map((k) => `${k} (${JERSEY_COLORS[k].label}, ${JERSEY_COLORS[k].hex})`).join(', ');
-const MIN_SQUAD_SIZE = Math.min(...FORMATS.map((f) => GAME_FORMATS[f].playersPerSide));
+export const MIN_SQUAD_SIZE = Math.min(...FORMATS.map((f) => GAME_FORMATS[f].playersPerSide));
 const trim = Transform(({ value }) => (typeof value === 'string' ? value.trim() : value));
 
 const formatProperty = { enum: FORMATS, enumName: 'GameFormat', example: 'five_a_side', description: `Sets players per side: ${FORMAT_HELP}.` };

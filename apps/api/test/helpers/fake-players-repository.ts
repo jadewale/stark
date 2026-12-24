@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { AttributeKey, StarRating } from '@stark/shared';
-import type { Player, PlayersRepository, RatingInput } from '../../src/players/players.repository';
+import type { Player, PlayerAccount, PlayersRepository, RatingInput } from '../../src/players/players.repository';
 
 type StoredRating = RatingInput & { id: string; updatedAt: Date };
 
@@ -17,6 +17,16 @@ export class FakePlayersRepository implements PlayersRepository {
 
   async findPlayer(id: string) {
     return this.players.get(id);
+  }
+
+  /** Accounts derive from `players`: email `<id>@example.test`, created at the epoch. */
+  async findAccount(id: string) {
+    const player = this.players.get(id);
+    return player && account(player);
+  }
+
+  async listAccounts() {
+    return [...this.players.values()].map(account);
   }
 
   async attributeStats(subjectId: string, viewerId: string) {
@@ -93,3 +103,5 @@ export class FakePlayersRepository implements PlayersRepository {
     return this.ratings.find((r) => r.raterId === raterId && r.subjectId === subjectId && r.attributeKey === attributeKey);
   }
 }
+
+const account = (p: Player): PlayerAccount => ({ ...p, email: `${p.id}@example.test`, createdAt: new Date(0) });
