@@ -15,6 +15,13 @@
       "when": 1798093766203,
       "tag": "0001_player_ratings",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798094272951,
+      "tag": "0002_mcp_tokens",
+      "breakpoints": true
     }
   ]
 }

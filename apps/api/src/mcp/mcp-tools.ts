@@ -91,7 +91,7 @@ export class McpTools {
         description: 'Every Stark player: id, name, email and when they signed up.',
         input: none,
         annotations: read,
-        run: () => this.players.list(),
+        run: () => this.players.accounts(),
       }),
     ];
   }
@@ -142,7 +142,7 @@ export class McpTools {
         description: 'Your Stark profile: id, name, email and when you signed up.',
         input: none,
         annotations: read,
-        run: () => this.players.get(userId),
+        run: () => this.players.account(userId),
       }),
     ];
   }

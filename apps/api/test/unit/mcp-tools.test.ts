@@ -7,6 +7,7 @@ import { PlayersService } from '../../src/players/players.service';
 import { sendEvent } from '../../src/inngest/client';
 import { FakeGamesRepository } from '../helpers/fake-games-repository';
 import { FakePlayerGamesRepository } from '../helpers/fake-player-games-repository';
+import { FakeImageStorage } from '../helpers/fake-image-storage';
 import { FakePlayersRepository } from '../helpers/fake-players-repository';
 
 vi.mock('../../src/inngest/client', () => ({ sendEvent: vi.fn() }));
@@ -14,7 +15,7 @@ vi.mock('../../src/inngest/client', () => ({ sendEvent: vi.fn() }));
 function setup() {
   const playerGames = new FakePlayerGamesRepository();
   const players = new FakePlayersRepository();
-  const tools = new McpTools(new AdminGamesService(new FakeGamesRepository()), new PlayerGamesService(playerGames), new PlayersService(players));
+  const tools = new McpTools(new AdminGamesService(new FakeGamesRepository()), new PlayerGamesService(playerGames), new PlayersService(players, new FakeImageStorage()));
   const run = (role: 'admin' | 'player', name: string, args: unknown = {}) => {
     const principal = role === 'admin' ? ({ role } as const) : ({ role, userId: 'u1' } as const);
     return tools.for(principal).find((t) => t.name === name)!.run(args);
@@ -51,7 +52,7 @@ describe('McpTools', () => {
 
   it("my_games keeps only games the player is on, with their team", async () => {
     const { run, playerGames } = setup();
-    const team = { id: 't1', name: 'Reds', jerseyColor: 'red', memberCount: 1 };
+    const team = { id: 't1', name: 'Reds', jerseyColor: 'red', memberCount: 1, members: [] };
     const game = { id: 'g1', name: 'A', format: 'five_a_side', maxSquadSize: 7, startsAt: '', endsAt: '', teams: [team] } as const;
     playerGames.games = [
       { ...game, teams: [team], myTeamId: 't1' },
@@ -61,9 +62,10 @@ describe('McpTools', () => {
   });
 
   it('my_profile reads the calling player', async () => {
-    const { run, players } = setup();
-    const me = { id: 'u1', name: 'Ada', email: 'ada@example.test', image: null, createdAt: new Date() };
-    players.players = [{ ...me, id: 'u2', name: 'Other' }, me];
-    await expect(run('player', 'my_profile')).resolves.toEqual(me);
+    const { tools, players } = setup();
+    players.addPlayer('Other');
+    const me = players.addPlayer('Ada');
+    const profile = await tools.for({ role: 'player', userId: me.id }).find((t) => t.name === 'my_profile')!.run({});
+    expect(profile).toMatchObject({ id: me.id, name: 'Ada', email: `${me.id}@example.test` });
   });
 });
