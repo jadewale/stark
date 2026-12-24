@@ -1,89 +1,48 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { GAME_FORMATS } from '@stark/shared';
-import { and, asc, count, eq, inArray, ne, sql } from 'drizzle-orm';
-import { db, schema } from '../db';
 import type { Game, Team } from '../db/schema';
 import { pgError, toHttpError, TWO_HOURS_APART } from './db-errors';
 import { CreateGameDto, GameDetailDto, GameDto, GameSummaryDto, TeamSummaryDto, UpdateGameDto } from './games.dto';
-
-const { games, teams, teamMembers, user } = schema;
+import { GAMES_REPOSITORY, type GamesRepository } from './games.repository';
 
 @Injectable()
 export class GamesService {
+  constructor(@Inject(GAMES_REPOSITORY) private readonly repo: GamesRepository) {}
+
   async create(dto: CreateGameDto): Promise<GameDetailDto> {
     const startsAt = new Date(dto.startsAt);
     try {
-      const id = await db.transaction(async (tx) => {
-        const [game] = await tx
-          .insert(games)
-          .values({ name: dto.name, format: dto.format, maxSquadSize: dto.maxSquadSize, startsAt, endsAt: new Date(dto.endsAt) })
-          .returning({ id: games.id });
-        await tx.insert(teams).values(dto.teams.map((t) => ({ gameId: game.id, name: t.name, jerseyColor: t.jerseyColor })));
-        return game.id;
-      });
+      const id = await this.repo.createWithTeams(
+        { name: dto.name, format: dto.format, maxSquadSize: dto.maxSquadSize, startsAt, endsAt: new Date(dto.endsAt) },
+        dto.teams,
+      );
       return this.get(id);
     } catch (e) {
       throw await this.mapError(e, startsAt);
     }
   }
 
-  /** Upcoming games soonest first, then past games most recent first. */
   async list(): Promise<GameSummaryDto[]> {
-    const rows = await db
-      .select()
-      .from(games)
-      .orderBy(
-        sql`${games.startsAt} < now()`,
-        sql`case when ${games.startsAt} >= now() then ${games.startsAt} end asc`,
-        sql`${games.startsAt} desc`,
-      );
-    if (!rows.length) return [];
-
-    const teamRows = await db
-      .select({ team: teams, memberCount: count(teamMembers.userId) })
-      .from(teams)
-      .leftJoin(teamMembers, eq(teamMembers.teamId, teams.id))
-      .where(inArray(teams.gameId, rows.map((g) => g.id)))
-      .groupBy(teams.id)
-      .orderBy(asc(teams.createdAt), asc(teams.name));
-
+    const rows = await this.repo.list();
     return rows.map((game) => ({
       ...toGameDto(game),
-      teams: teamRows.filter((r) => r.team.gameId === game.id).map((r) => toTeamSummary(r.team, r.memberCount, game)),
+      teams: game.teams.map((t) => toTeamSummary(t, t.memberCount, game)),
     }));
   }
 
   async get(id: string): Promise<GameDetailDto> {
-    const [game] = await db.select().from(games).where(eq(games.id, id));
+    const game = await this.repo.get(id);
     if (!game) throw new NotFoundException('Game not found');
-
-    const [teamRows, memberRows] = await Promise.all([
-      db.select().from(teams).where(eq(teams.gameId, id)).orderBy(asc(teams.createdAt), asc(teams.name)),
-      db
-        .select({ teamId: teamMembers.teamId, userId: teamMembers.userId, name: user.name, joinedAt: teamMembers.joinedAt })
-        .from(teamMembers)
-        .innerJoin(user, eq(user.id, teamMembers.userId))
-        .where(eq(teamMembers.gameId, id))
-        .orderBy(asc(teamMembers.joinedAt)),
-    ]);
-
     return {
       ...toGameDto(game),
-      teams: teamRows.map((team) => {
-        const members = memberRows.filter((m) => m.teamId === team.id).map(({ teamId: _, ...m }) => m);
-        return { ...toTeamSummary(team, members.length, game), members };
-      }),
+      teams: game.teams.map((t) => ({ ...toTeamSummary(t, t.members.length, game), members: t.members })),
     };
   }
 
   async update(id: string, dto: UpdateGameDto): Promise<GameDetailDto> {
     let startsAt: Date | undefined;
     try {
-      await db.transaction(async (tx) => {
-        // Lock the game so squad sizes can't change under a concurrent join while we check them.
-        const [game] = await tx.select().from(games).where(eq(games.id, id)).for('update');
-        if (!game) throw new NotFoundException('Game not found');
-
+      const found = await this.repo.update(id, (game) => {
         startsAt = dto.startsAt ? new Date(dto.startsAt) : game.startsAt;
         const endsAt = dto.endsAt ? new Date(dto.endsAt) : game.endsAt;
         if (endsAt <= startsAt) throw new BadRequestException('endsAt must be after startsAt');
@@ -93,26 +52,22 @@ export class GamesService {
           if (dto.maxSquadSize < playersPerSide) {
             throw new BadRequestException(`maxSquadSize must be at least ${playersPerSide} for ${label}`);
           }
-          const [biggest] = await tx
-            .select({ name: teams.name, members: count(teamMembers.userId) })
-            .from(teams)
-            .innerJoin(teamMembers, eq(teamMembers.teamId, teams.id))
-            .where(eq(teams.gameId, id))
-            .groupBy(teams.id)
-            .orderBy(sql`count(${teamMembers.userId}) desc`)
-            .limit(1);
-          if (biggest && biggest.members > dto.maxSquadSize) {
+          const fullest = game.fullestTeam;
+          if (fullest && fullest.members > dto.maxSquadSize) {
             throw new ConflictException(
-              `maxSquadSize can't go below ${biggest.members}: ${biggest.name} already has ${biggest.members} players`,
+              `maxSquadSize can't go below ${fullest.members}: ${fullest.name} already has ${fullest.members} players`,
             );
           }
         }
 
-        await tx
-          .update(games)
-          .set({ name: dto.name, startsAt: dto.startsAt ? startsAt : undefined, endsAt: dto.endsAt ? endsAt : undefined, maxSquadSize: dto.maxSquadSize })
-          .where(eq(games.id, id));
+        return {
+          name: dto.name,
+          maxSquadSize: dto.maxSquadSize,
+          startsAt: dto.startsAt ? startsAt : undefined,
+          endsAt: dto.endsAt ? endsAt : undefined,
+        };
       });
+      if (!found) throw new NotFoundException('Game not found');
     } catch (e) {
       throw await this.mapError(e, startsAt, id);
     }
@@ -120,9 +75,7 @@ export class GamesService {
   }
 
   async remove(id: string): Promise<void> {
-    // Teams and team members go with it (ON DELETE CASCADE).
-    const deleted = await db.delete(games).where(eq(games.id, id)).returning({ id: games.id });
-    if (!deleted.length) throw new NotFoundException('Game not found');
+    if (!(await this.repo.delete(id))) throw new NotFoundException('Game not found');
   }
 
   /** Turns constraint violations into HTTP errors. For a slot clash, names the game in the way. */
@@ -131,22 +84,14 @@ export class GamesService {
     if (!http) return e;
     if (pgError(e)?.constraint !== TWO_HOURS_APART || !startsAt) return http;
 
-    const [clash] = await db
-      .select({ id: games.id, name: games.name, startsAt: games.startsAt })
-      .from(games)
-      .where(
-        and(
-          sql`game_block(${games.startsAt}) && game_block(${startsAt.toISOString()}::timestamptz)`,
-          selfId ? ne(games.id, selfId) : undefined,
-        ),
-      )
-      .limit(1);
+    const clash = await this.repo.findStartClash(startsAt, selfId);
     return new ConflictException({ statusCode: 409, error: 'Conflict', message: http.message, conflictingGame: clash ?? null });
   }
 }
 
 function toGameDto(game: Game): GameDto {
-  return { ...game, playersPerSide: GAME_FORMATS[game.format].playersPerSide };
+  const { id, name, format, maxSquadSize, startsAt, endsAt, createdAt, updatedAt } = game;
+  return { id, name, format, playersPerSide: GAME_FORMATS[format].playersPerSide, maxSquadSize, startsAt, endsAt, createdAt, updatedAt };
 }
 
 function toTeamSummary(team: Team, memberCount: number, game: Game): TeamSummaryDto {
