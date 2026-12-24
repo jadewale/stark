@@ -19,3 +19,31 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm typecheck
+      - name: Unit tests (no database)
+        run: pnpm test
+
+  # Repository integration tests and API e2e tests against the stark_test database.
+  db-tests:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
+    steps:
+      - name: Require the TEST_DATABASE_URL secret
+        if: env.DATABASE_URL == ''
+        run: |
+          echo "::error::TEST_DATABASE_URL is not available (e.g. a PR from a fork), so database tests cannot run."
+          exit 1
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter api... build
+      - name: Apply migrations to stark_test
+        run: node apps/api/dist/migrate.js
+      - name: Integration tests
+        run: pnpm test:integration
+      - name: E2E tests
+        run: pnpm test:e2e
