@@ -10,12 +10,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # on a push to main, HEAD^ is the previous main for the migration check
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: pnpm
       - run: ./scripts/check-repository-pattern.sh
+      - name: Migration journal is sequential and extends the base branch
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ -n "$BASE_REF" ]; then
+            git fetch --no-tags --depth=1 origin "$BASE_REF"
+            node apps/api/scripts/check-migrations.mts "origin/$BASE_REF"
+          else
+            node apps/api/scripts/check-migrations.mts HEAD^
+          fi
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm typecheck
