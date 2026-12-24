@@ -10,6 +10,7 @@
   "dependencies": {
     "@hookform/resolvers": "^7.0.27",
     "@stark/shared": "workspace:*",
+    "@tanstack/react-query": "^5.108.9",
     "better-auth": "1.7.32",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -28,6 +29,7 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
+    "@tanstack/react-query-devtools": "^5.108.9",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
