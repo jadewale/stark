@@ -15,13 +15,14 @@ import { inngest } from './inngest/client';
 import { functions } from './inngest/functions';
 import { McpModule } from './mcp/mcp.module';
 import { MetaController } from './meta/meta.controller';
+import { NotificationsModule } from './notifications/notifications.module';
 import { PlayersModule } from './players/players.module';
 import { useFormSchemas } from './swagger-forms';
 import { VALIDATION_OPTIONS } from './validation';
 import { RealtimeModule } from './realtime/realtime.module';
 
 @Module({
-  imports: [AdminModule, GamesModule, PlayersModule, RealtimeModule, McpModule],
+  imports: [AdminModule, GamesModule, McpModule, NotificationsModule, PlayersModule, RealtimeModule],
   controllers: [HealthController, MetaController],
   providers: [SessionGuard, AdminKeyGuard, { provide: HEALTH_REPOSITORY, useClass: DrizzleHealthRepository }],
 })

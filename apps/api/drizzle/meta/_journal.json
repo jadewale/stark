@@ -22,6 +22,13 @@
       "when": 1798094272951,
       "tag": "0002_mcp_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798094604593,
+      "tag": "0003_digest_runs_notification_preferences",
+      "breakpoints": true
     }
   ]
 }

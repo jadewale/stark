@@ -1,7 +1,6 @@
 // The welcome email body. Plain inline-styled HTML so it renders the same in every mail client.
 
-const escape = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+import { escapeHtml as escape } from '../email/html';
 
 export function welcomeEmailHtml({ firstName, appUrl }: { firstName: string; appUrl: string }) {
   const name = escape(firstName);
