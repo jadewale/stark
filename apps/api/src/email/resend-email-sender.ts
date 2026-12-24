@@ -17,4 +17,13 @@ export class ResendEmailSender implements EmailSender {
     if (error) throw new Error(`send failed: ${error.message}`);
     return { id: data.id };
   }
+
+  async sendBatch(messages: Omit<EmailMessage, 'idempotencyKey'>[], { idempotencyKey }: { idempotencyKey: string }) {
+    const { data, error } = await this.resend.batch.send(
+      messages.map(({ to, subject, html }) => ({ from: this.from, to, subject, html })),
+      { idempotencyKey },
+    );
+    if (error) throw new Error(`batch send failed: ${error.message}`);
+    return { ids: data.data.map((d) => d.id) };
+  }
 }

@@ -16,6 +16,8 @@ export const config = {
   /** Sent as the x-admin-key header from Swagger to call admin endpoints. */
   adminApiKey: req('ADMIN_API_KEY'),
   google: { clientId: req('GOOGLE_CLIENT_ID'), clientSecret: req('GOOGLE_CLIENT_SECRET') },
+  /** IANA zone for the digest schedule and the times printed in emails. */
+  timeZone: process.env.APP_TIME_ZONE ?? 'UTC',
   resend: { apiKey: req('RESEND_API_KEY'), from: process.env.EMAIL_FROM ?? 'Stark <onboarding@resend.dev>' },
   /** Avatars upload straight from the browser into `${folder}/avatars`. */
   cloudinary: {
