@@ -2,10 +2,9 @@ import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { magicLink } from 'better-auth/plugins';
 import { Resend } from 'resend';
-import { EVENTS } from '@stark/shared';
 import { config } from '../config';
 import { db, schema } from '../db';
-import { sendEvent } from '../inngest/client';
+import { onUserCreated } from './user-created';
 
 const resend = new Resend(config.resend.apiKey);
 
@@ -41,13 +40,7 @@ export const auth = betterAuth({
   databaseHooks: {
     user: {
       create: {
-        // Fires once per new account, whichever sign-in method created it.
-        // A failed send must not fail sign-up: the account already exists and the welcome email is non-critical.
-        after: async (u) => {
-          await sendEvent(EVENTS.userSignedUp, { userId: u.id, email: u.email, name: u.name }).catch((err) =>
-            console.error(`user/signed-up not sent for ${u.id}:`, err),
-          );
-        },
+        after: (u) => onUserCreated(u),
       },
     },
   },

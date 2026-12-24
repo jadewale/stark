@@ -1,0 +1,11 @@
+{
+  // Type-checks src and test together. Vitest runs the tests, so they resolve like a bundler would.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": ".",
+    "module": "preserve",
+    "moduleResolution": "bundler"
+  },
+  "include": ["src", "test", "vitest.config.mts"]
+}
