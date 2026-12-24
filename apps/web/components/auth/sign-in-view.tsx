@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { signIn, useSession } from '@/lib/auth-client';
+import { resolveJerseyColor } from '@/lib/contracts';
 import { safeNextPath } from '@/lib/navigation';
 
 const emailSchema = z.object({
@@ -19,8 +20,8 @@ const emailSchema = z.object({
 });
 
 const PREVIEW_TEAMS = [
-  { name: 'Emerald XI', jerseyColor: '#22c55e', members: 4, max: 5 },
-  { name: 'Cobalt FC', jerseyColor: '#3b82f6', members: 3, max: 5 },
+  { name: 'Emerald XI', jerseyColor: 'green', members: 4, max: 5 },
+  { name: 'Cobalt FC', jerseyColor: 'sky', members: 3, max: 5 },
 ] as const;
 
 function GoogleIcon() {
@@ -181,6 +182,7 @@ export function SignInView() {
             <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
               {PREVIEW_TEAMS.map((team) => {
                 const fillPct = Math.round((team.members / team.max) * 100);
+                const jersey = resolveJerseyColor(team.jerseyColor);
                 return (
                   <div
                     key={team.name}
@@ -191,7 +193,7 @@ export function SignInView() {
                         <span
                           aria-hidden
                           className="size-3.5 shrink-0 rounded-sm border border-foreground/15"
-                          style={{ backgroundColor: team.jerseyColor }}
+                          style={{ backgroundColor: jersey.hex }}
                         />
                         <span className="truncate text-sm font-medium text-foreground">{team.name}</span>
                       </span>
@@ -202,7 +204,7 @@ export function SignInView() {
                     <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-secondary">
                       <div
                         className="h-full rounded-full transition-all"
-                        style={{ width: `${fillPct}%`, backgroundColor: team.jerseyColor }}
+                        style={{ width: `${fillPct}%`, backgroundColor: jersey.hex }}
                       />
                     </div>
                   </div>

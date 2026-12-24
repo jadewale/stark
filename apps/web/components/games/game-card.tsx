@@ -3,7 +3,7 @@
 import { CalendarIcon, CheckCircle2Icon, ClockIcon, Loader2Icon, UsersIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { GAME_FORMATS, type GameView, type TeamView } from '@/lib/contracts';
+import { GAME_FORMATS, resolveJerseyColor, type GameView, type TeamView } from '@/lib/contracts';
 import { cn } from '@/lib/utils';
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
@@ -93,6 +93,7 @@ export function GameCard({ game, pendingTeamId, leaving, onJoin, onLeave }: Game
             const isFull = team.memberCount >= game.maxSquadSize;
             const spotsLeft = Math.max(0, game.maxSquadSize - team.memberCount);
             const fillPct = Math.min(100, Math.round((team.memberCount / Math.max(1, game.maxSquadSize)) * 100));
+            const jersey = resolveJerseyColor(team.jerseyColor);
 
             return (
               <div
@@ -108,10 +109,10 @@ export function GameCard({ game, pendingTeamId, leaving, onJoin, onLeave }: Game
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2.5">
                       <span
-                        title={`${team.name} jersey colour (${team.jerseyColor})`}
-                        aria-label={`${team.name} jersey colour`}
+                        title={`${team.name} (${jersey.label} jersey)`}
+                        aria-label={`${team.name} ${jersey.label} jersey`}
                         className="size-4 shrink-0 rounded-sm border border-foreground/20 shadow-xs"
-                        style={{ backgroundColor: team.jerseyColor }}
+                        style={{ backgroundColor: jersey.hex }}
                       />
                       <span className="truncate font-medium text-foreground">{team.name}</span>
                     </div>
@@ -127,7 +128,7 @@ export function GameCard({ game, pendingTeamId, leaving, onJoin, onLeave }: Game
                       className="h-full rounded-full transition-all duration-300"
                       style={{
                         width: `${fillPct}%`,
-                        backgroundColor: team.jerseyColor,
+                        backgroundColor: jersey.hex,
                       }}
                     />
                   </div>
