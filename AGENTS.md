@@ -9,7 +9,7 @@ These apply to every change, by people and by agents. `CLAUDE.md` points here.
 4. **No secrets in the repo.** It is public. Real values live in gitignored `.env` files and Fly secrets.
 5. **One schema file per table** (or a tightly related group, like Better Auth's tables) in `apps/api/src/db/schema/`, re-exported from `schema/index.ts`. Never grow one large schema file. Each file exports its table and its row type.
 6. **Prove it works** against the running app before marking a PR ready, and list what you ran under "Checked".
-7. **Every PR adds or updates tests for what it changes.** Services and guards get unit tests with fake repositories or providers. Repositories get integration tests against `stark_test`. Endpoints get e2e tests. See [Testing](#testing).
+7. **Every PR adds or updates tests for what it changes.** Services and guards get unit tests with fake repositories or providers. Repositories get integration tests against a `stark_test` database. Endpoints get e2e tests. See [Testing](#testing).
 8. **Admin endpoints are form-first in Swagger.** Admin write endpoints accept a form (listed first) as well as JSON, with enums for fixed choices. Details under "Code structure (API)".
 
 ## Workflow
@@ -52,11 +52,20 @@ Vitest everywhere. API tests live in `apps/api/test/`, outside `src/`, so they n
 | Suite | Command | Needs | Put here |
 |---|---|---|---|
 | Unit | `pnpm test` (all packages) or `pnpm --filter api test:unit` | nothing | services, guards, pure logic, with fakes from `test/helpers/` |
-| Integration | `pnpm test:integration` | `stark_test` | `*.repository.ts` and database rules |
-| E2E | `pnpm test:e2e` | `stark_test` | endpoints over HTTP via `createTestApp()` and supertest |
+| Integration | `pnpm test:integration` | a `stark_test` Postgres | `*.repository.ts` and database rules |
+| E2E | `pnpm test:e2e` | a `stark_test` Postgres | endpoints over HTTP via `createTestApp()` and supertest |
 | Web | `pnpm --filter web test` (also in `pnpm test`) | nothing | components with Testing Library in jsdom, in `apps/web/test/` |
 
-- **Test database.** Integration and e2e read `apps/api/.env.test` (gitignored; ask for a copy, never commit it), or a `DATABASE_URL` you export, which wins. CI uses the `TEST_DATABASE_URL` secret and runs `node apps/api/dist/migrate.js` first.
+- **Test database.** Integration and e2e use the database in `DATABASE_URL`. An exported value wins; otherwise it comes from `apps/api/.env.test` (gitignored, never commit it). The name must end in `_test`.
+  - **CI** starts a fresh `postgres:17` service container (`stark_test`) for every `db-tests` run and runs `node apps/api/dist/migrate.js` on it. Each run sees exactly its own branch's migrations, never another branch's.
+  - **Locally, prefer a throwaway container** for the same isolation:
+    ```sh
+    docker run -d --rm --name stark-test-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=stark_test -p 127.0.0.1:55432:5432 postgres:17
+    export DATABASE_URL=postgres://postgres:postgres@127.0.0.1:55432/stark_test
+    pnpm --filter api... build && node apps/api/dist/migrate.js && pnpm test:integration && pnpm test:e2e
+    docker stop stark-test-pg
+    ```
+  - **The Neon `stark_test` database** (the URL in `apps/api/.env.test`) is shared by everyone running tests locally. Only use it for branches whose migrations are already on main. Applying an unmerged migration there makes drizzle skip other branches' older migrations.
 - **The `_test` guard.** `test/setup/test-db-env.ts` refuses to run unless the database name ends in `_test`, so tests can never write to the shared `stark` database.
 - **Clean up.** Wrap repository and rule tests in `withRollback()` (`test/helpers/db.ts`). Code that opens its own transaction (like `DrizzleGamesRepository`) can't join one, so delete what you created in `afterEach`. Tests must pass when run twice.
 - **Game slots.** `games_two_hours_apart` applies to the whole table, so start games at `freeSlot()` (`test/helpers/factories.ts`) and offset from it with `hoursAfter()`.
