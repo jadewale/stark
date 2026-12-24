@@ -1,0 +1,25 @@
+// Every env var the API reads, parsed once at boot. Missing keys fail fast with a named list.
+const missing: string[] = [];
+function req(name: string): string {
+  const v = process.env[name];
+  if (!v) missing.push(name);
+  return v ?? '';
+}
+
+export const config = {
+  port: Number(process.env.PORT ?? 3001),
+  isProd: process.env.NODE_ENV === 'production',
+  /** Public web origin. The browser only talks to it; Next proxies /api/* here. */
+  webUrl: req('WEB_URL'),
+  databaseUrl: req('DATABASE_URL'),
+  authSecret: req('BETTER_AUTH_SECRET'),
+  /** Sent as the x-admin-key header from Swagger to call admin endpoints. */
+  adminApiKey: req('ADMIN_API_KEY'),
+  google: { clientId: req('GOOGLE_CLIENT_ID'), clientSecret: req('GOOGLE_CLIENT_SECRET') },
+  resend: { apiKey: req('RESEND_API_KEY'), from: process.env.EMAIL_FROM ?? 'Stark <onboarding@resend.dev>' },
+};
+
+if (missing.length) {
+  console.error(`Missing env vars: ${missing.join(', ')}`);
+  process.exit(1);
+}
