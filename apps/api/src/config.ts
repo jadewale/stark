@@ -26,6 +26,11 @@ export const config = {
     apiSecret: req('CLOUDINARY_API_SECRET'),
     folder: req('CLOUDINARY_FOLDER'),
   },
+  /**
+   * Optional so the app boots without them; the Team of the Week job fails clearly when the key is missing.
+   * The default model is OpenAI's recommended flagship with Structured Outputs.
+   */
+  openai: { apiKey: process.env.OPENAI_API_KEY || undefined, model: process.env.OPENAI_MODEL || 'gpt-6.3-astra' },
 };
 
 if (missing.length) {

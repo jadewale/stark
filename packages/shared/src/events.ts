@@ -8,6 +8,10 @@ export const EVENTS = {
   gameJoinRequested: 'game/join-requested',
   /** Asks for a new-games digest run now. The 3-hourly schedule runs the same function without this event. */
   digestRequested: 'games/digest-requested',
+  /** The admin posted or changed a game's result. */
+  gameResultPosted: 'game/result-posted',
+  /** Pick the Team of the Week for one week. Sent by POST /api/admin/team-of-the-week. */
+  teamOfWeekRequested: 'team-of-week/requested',
 } as const;
 
 export type EventName = (typeof EVENTS)[keyof typeof EVENTS];
@@ -20,5 +24,9 @@ export type EventPayloads = {
   [EVENTS.userSignedUp]: { userId: string; email: string; name: string };
   [EVENTS.gameJoinRequested]: { requestId: string; userId: string; gameId: string; teamId: string };
   [EVENTS.digestRequested]: { requestedBy: DigestTrigger };
+  /** postedAt is ISO 8601. */
+  [EVENTS.gameResultPosted]: { gameId: string; postedAt: string };
+  /** weekStart is a Monday, YYYY-MM-DD (UTC). */
+  [EVENTS.teamOfWeekRequested]: { weekStart: string };
 };
 
