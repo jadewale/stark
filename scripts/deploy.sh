@@ -15,6 +15,8 @@ deploy() {
   fi
   # Context "." is the repo root so the build can see the workspace and lockfile.
   fly deploy . --config "apps/$app/fly.toml" --dockerfile "apps/$app/Dockerfile" --ha=false
+  # Tell Inngest Cloud about the new build's functions.
+  if [ "$app" = api ]; then curl -fsS -X PUT https://stark-test-api.fly.dev/api/inngest && echo; fi
 }
 
 for app in "${@:-api web}"; do

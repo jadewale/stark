@@ -1,12 +1,10 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { magicLink } from 'better-auth/plugins';
-import { Resend } from 'resend';
 import { config } from '../config';
 import { db, schema } from '../db';
+import { emailSender } from '../email';
 import { onUserCreated } from './user-created';
-
-const resend = new Resend(config.resend.apiKey);
 
 export const auth = betterAuth({
   // The browser reaches auth through the web origin (Next proxies /api/*), so cookies are first-party.
@@ -27,13 +25,11 @@ export const auth = betterAuth({
     // "Continue with email": a one-time sign-in link. The same step creates the account for new users.
     magicLink({
       async sendMagicLink({ email, url }) {
-        const { error } = await resend.emails.send({
-          from: config.resend.from,
+        await emailSender.send({
           to: email,
           subject: 'Your Stark sign-in link',
           html: `<p>Click to sign in to Stark:</p><p><a href="${url}">Sign in</a></p><p>The link expires in 5 minutes. If you did not ask for it, ignore this email.</p>`,
         });
-        if (error) throw new Error(`magic link email failed: ${error.message}`);
       },
     }),
   ],

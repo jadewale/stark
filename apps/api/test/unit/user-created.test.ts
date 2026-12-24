@@ -10,7 +10,11 @@ describe('onUserCreated (Better Auth user.create.after hook)', () => {
   it('sends user/signed-up with the new user', async () => {
     const send = vi.fn().mockResolvedValue({ ids: ['e1'] });
     await onUserCreated(user, send);
-    expect(send).toHaveBeenCalledWith(EVENTS.userSignedUp, { userId: 'u1', email: 'ada@example.test', name: 'Ada' });
+    expect(send).toHaveBeenCalledWith(
+      EVENTS.userSignedUp,
+      { userId: 'u1', email: 'ada@example.test', name: 'Ada' },
+      { id: 'user-signed-up-u1' },
+    );
   });
 
   it('does not fail sign-up when the send fails', async () => {
